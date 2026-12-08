@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ExpandedNotchView: View {
+    @State private var appeared = false
     @EnvironmentObject var viewModel: NotchViewModel
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var power: PowerService
@@ -30,10 +31,17 @@ struct ExpandedNotchView: View {
                 case .chat: ChatView()
                 }
             }
+            .id(viewModel.tab)
+            .transition(.opacity.animation(.easeOut(duration: 0.12)))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, 22)
             .padding(.top, 8)
             .padding(.bottom, 16)
+        }
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : -6)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.22).delay(0.06)) { appeared = true }
         }
         .onExitCommand {
             viewModel.isPinned = false
@@ -50,12 +58,12 @@ struct ExpandedNotchView: View {
             HStack(spacing: 4) {
                 ForEach(tabs) { tab in
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) { viewModel.tab = tab }
+                        viewModel.tab = tab
                     } label: {
                         Image(systemName: tab.symbol)
                             .font(.system(size: 12, weight: .semibold))
                             .frame(width: 30, height: 24)
-                            .foregroundStyle(viewModel.tab == tab ? .white : .notchTertiary)
+                            .foregroundStyle(viewModel.tab == tab ? Color.white : Color.white.opacity(0.5))
                             .background {
                                 if viewModel.tab == tab {
                                     Capsule().fill(Color.white.opacity(0.14))
@@ -152,6 +160,7 @@ struct MediaPlayerView: View {
                 .notchCard(settings.panelStyle)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// Like the Now Playing module in Control Center: the card takes its colours from the cover.
@@ -208,20 +217,26 @@ struct MediaPlayerView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(12)
         .background {
             // Blurred cover behind the card, like Control Center and the lock screen
             ZStack {
                 if let image = track.artwork {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .blur(radius: 45)
-                        .saturation(1.4)
-                        .opacity(0.75)
+                    GeometryReader { geometry in
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .blur(radius: 40)
+                            .saturation(1.4)
+                            .opacity(0.7)
+                            .clipped()
+                    }
                 }
                 LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
             }
+            .compositingGroup()
             .clipShape(shape)
         }
         .glassEffect(.regular.tint(accent.opacity(0.18)), in: shape)

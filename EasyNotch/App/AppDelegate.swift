@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let showNotification = Notification.Name("de.luca.easynotch.show")
     private let settings = AppSettings.shared
     private let viewModel = NotchViewModel()
     private let actions = NotchActions()
@@ -52,6 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] in self?.applyFeatureSettings() }
             .store(in: &cancellables)
+
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showRequested(_:)),
+                                                            name: Self.showNotification, object: nil,
+                                                            suspensionBehavior: .deliverImmediately)
 
         power.start()
         audioOutput.start()
@@ -118,6 +123,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.onAttention = { [weak self] session in
             guard let self, self.settings.agentsEnabled, !self.viewModel.isExpanded else { return }
             self.viewModel.show(.agent(session), for: session.status == .waiting ? 8 : 4)
+        }
+    }
+
+    @objc private func showRequested(_ notification: Notification) {
+        let value = notification.object as? String ?? "home"
+        DispatchQueue.main.async {
+            if value == "hide" {
+                self.viewModel.isPinned = false
+                self.viewModel.setExpanded(false)
+            } else {
+                if let tab = NotchTab(rawValue: value) { self.viewModel.tab = tab }
+                self.viewModel.isPinned = true
+                self.viewModel.setExpanded(true)
+            }
         }
     }
 

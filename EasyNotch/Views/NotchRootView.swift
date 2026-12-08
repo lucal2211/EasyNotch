@@ -52,9 +52,16 @@ struct NotchRootView: View {
                         .animation(.easeInOut(duration: 0.8), value: accent)
                 }
                 // Keep the strip at the camera black so it blends into the real notch
-                Rectangle().fill(Color.black)
-                    .frame(height: viewModel.notchSize.height)
-                    .mask(shape)
+                VStack(spacing: 0) {
+                    LinearGradient(stops: [.init(color: .black, location: 0),
+                                           .init(color: .black, location: 0.75),
+                                           .init(color: .black.opacity(0), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: viewModel.notchSize.height + 12)
+                    Spacer(minLength: 0)
+                }
+                .mask(shape)
+
             }
         } else {
             shape.fill(Color.black)
@@ -65,7 +72,7 @@ struct NotchRootView: View {
     private var content: some View {
         if viewModel.isExpanded {
             ExpandedNotchView()
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                .transition(.identity)
         } else if let activity = viewModel.activity {
             ActivityView(activity: activity)
                 .transition(.opacity)
