@@ -1,0 +1,8 @@
+{"scripts":[{"name":"Build MediaRemote Adapter","command":"bash \"${SRCROOT}/Scripts/build-mediaremote-adapter.sh\""}],
+ "target_settings":{
+  "INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription":"EasyNotch shows your upcoming events in the notch.",
+  "INFOPLIST_KEY_NSRemindersFullAccessUsageDescription":"EasyNotch shows and checks off your reminders in the notch.",
+  "INFOPLIST_KEY_NSMicrophoneUsageDescription":"EasyNotch uses the microphone for dictation.",
+  "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription":"EasyNotch turns your speech into text on this Mac.",
+  "INFOPLIST_KEY_NSCameraUsageDescription":"EasyNotch shows your camera as a mirror in the notch.",
+  "INFOPLIST_KEY_NSHumanReadableCopyright":"MIT License"}}

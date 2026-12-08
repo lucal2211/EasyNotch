@@ -33,6 +33,10 @@ struct NotchRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.spring(response: 0.42, dampingFraction: 0.8), value: size)
         .environment(\.colorScheme, .dark)
+        // The panel never becomes the active window when it opens on hover (that would steal
+        // the keyboard). Liquid Glass and controls would then draw flat, so always draw them active.
+        .environment(\.controlActiveState, .key)
+        .environment(\.appearsActive, true)
         .foregroundStyle(.white)
     }
 
