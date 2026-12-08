@@ -143,68 +143,99 @@ struct MediaPlayerView: View {
                         .font(.system(size: 26))
                         .foregroundStyle(Color.notchTertiary)
                     Text(nowPlaying.isAvailable ? L("Nothing playing") : L("Now Playing is unavailable on this macOS version."))
-                        .font(.system(size: 12))
+                        .font(.callout)
                         .foregroundStyle(Color.notchSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(12)
+                .notchCard(settings.panelStyle)
             }
         }
-        .padding(12)
-        .notchCard(settings.panelStyle)
     }
 
+    /// Like the Now Playing module in Control Center: the card takes its colours from the cover.
     private func player(_ track: NowPlayingService.Track) -> some View {
-        HStack(spacing: 14) {
+        let accent = track.accent.map { Color(nsColor: $0) } ?? .white
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+        return HStack(spacing: 14) {
             Button { nowPlaying.openPlayer() } label: {
-                Group {
-                    if let artwork = track.artwork {
-                        Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        ZStack {
-                            Color.white.opacity(0.1)
-                            Image(systemName: "music.note").font(.system(size: 28)).foregroundStyle(Color.notchSecondary)
-                        }
-                    }
-                }
-                .frame(width: 96, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .scaleEffect(track.isPlaying ? 1 : 0.92)
-                .animation(.spring(response: 0.35, dampingFraction: 0.7), value: track.isPlaying)
+                artwork(track)
+                    .frame(width: 100, height: 100)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .shadow(color: accent.opacity(0.55), radius: track.isPlaying ? 14 : 6, y: 4)
+                    .scaleEffect(track.isPlaying ? 1 : 0.9)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.7), value: track.isPlaying)
             }
             .buttonStyle(.plain)
+            .help(L("Open player"))
 
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.title)
+                        .font(.headline)
+                        .lineLimit(1)
                     Text(track.artist.isEmpty ? track.album : track.artist)
-                        .font(.system(size: 12)).foregroundStyle(Color.notchSecondary).lineLimit(1)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(1)
                 }
 
                 if let duration = track.duration, duration > 0 {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let position = track.position(at: context.date)
                         VStack(spacing: 3) {
-                            LevelBar(value: position / duration)
+                            LevelBar(value: position / duration, tint: accent)
                             HStack {
                                 Text(format(position))
                                 Spacer()
                                 Text("-" + format(max(0, duration - position)))
                             }
-                            .font(.system(size: 10).monospacedDigit())
-                            .foregroundStyle(Color.notchTertiary)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.55))
                         }
                     }
                 }
 
-                HStack(spacing: 18) {
-                    controlButton("backward.fill", size: 14) { nowPlaying.send(.previousTrack) }
-                    controlButton(track.isPlaying ? "pause.fill" : "play.fill", size: 20) {
+                HStack(spacing: 22) {
+                    controlButton("backward.fill", size: 15) { nowPlaying.send(.previousTrack) }
+                    controlButton(track.isPlaying ? "pause.fill" : "play.fill", size: 22) {
                         nowPlaying.send(.togglePlayPause)
                     }
-                    controlButton("forward.fill", size: 14) { nowPlaying.send(.nextTrack) }
+                    controlButton("forward.fill", size: 15) { nowPlaying.send(.nextTrack) }
                 }
                 .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(12)
+        .background {
+            // Blurred cover behind the card, like Control Center and the lock screen
+            ZStack {
+                if let image = track.artwork {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .blur(radius: 45)
+                        .saturation(1.4)
+                        .opacity(0.75)
+                }
+                LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+            }
+            .clipShape(shape)
+        }
+        .glassEffect(.regular.tint(accent.opacity(0.18)), in: shape)
+        .animation(.easeInOut(duration: 0.6), value: track.accent)
+    }
+
+    @ViewBuilder
+    private func artwork(_ track: NowPlayingService.Track) -> some View {
+        if let image = track.artwork {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+        } else {
+            ZStack {
+                LinearGradient(colors: [.gray.opacity(0.5), .gray.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: "music.note").font(.system(size: 30)).foregroundStyle(.white.opacity(0.7))
             }
         }
     }
@@ -214,10 +245,10 @@ struct MediaPlayerView: View {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: size + 16, height: size + 16)
+                .frame(width: size + 18, height: size + 18)
                 .contentShape(Rectangle())
         }
-        .notchIconButton(settings.panelStyle)
+        .buttonStyle(.plain)
     }
 
     private func format(_ seconds: Double) -> String {

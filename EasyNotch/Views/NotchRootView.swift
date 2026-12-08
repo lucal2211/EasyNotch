@@ -43,6 +43,14 @@ struct NotchRootView: View {
             ZStack(alignment: .top) {
                 shape.fill(Color.black.opacity(0.25))
                     .glassEffect(.regular.tint(.black.opacity(0.45)), in: shape)
+                // While music plays, the panel picks up a glow from the album cover
+                if let accent = nowPlaying.track?.accent, nowPlaying.track?.isPlaying == true {
+                    RadialGradient(colors: [Color(nsColor: accent).opacity(0.35), .clear],
+                                   center: .bottomLeading, startRadius: 10, endRadius: 420)
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
+                        .animation(.easeInOut(duration: 0.8), value: accent)
+                }
                 // Keep the strip at the camera black so it blends into the real notch
                 Rectangle().fill(Color.black)
                     .frame(height: viewModel.notchSize.height)
@@ -106,7 +114,8 @@ struct NowPlayingWings: View {
     private var artwork: some View {
         if let image = nowPlaying.track?.artwork {
             Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .shadow(color: (nowPlaying.track?.accent.map { Color(nsColor: $0) } ?? .clear).opacity(0.8), radius: 5)
         } else {
             Image(systemName: "music.note").font(.system(size: 12, weight: .semibold))
         }

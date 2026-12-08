@@ -72,6 +72,7 @@
 "Now Playing is unavailable on this macOS version." = "Die Wiedergabe-Anzeige ist auf dieser macOS-Version nicht verfügbar.";
 "Now · until %@" = "Jetzt · bis %@";
 "Open" = "Öffnen";
+"Open player" = "Player öffnen";
 "Open Terminal" = "Terminal öffnen";
 "Permissions" = "Berechtigungen";
 "Quit EasyNotch" = "EasyNotch beenden";
