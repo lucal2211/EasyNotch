@@ -1,0 +1,233 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct NotchRootView: View {
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var nowPlaying: NowPlayingService
+    @EnvironmentObject var shelf: ShelfStore
+    @EnvironmentObject var actions: NotchActions
+
+    var body: some View {
+        let size = viewModel.currentSize(nowPlaying: nowPlaying.showsInCollapsedNotch)
+        let topRadius: CGFloat = viewModel.isExpanded ? 14 : 6
+        let bottomRadius: CGFloat = viewModel.isExpanded ? 30 : (viewModel.activity?.isCard == true ? 24 : 12)
+
+        ZStack(alignment: .top) {
+            background(topRadius: topRadius, bottomRadius: bottomRadius)
+                .frame(width: size.width, height: size.height)
+                .shadow(color: .black.opacity(viewModel.isExpanded ? 0.45 : 0), radius: 14, y: 6)
+
+            content
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .clipShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
+        }
+        .frame(width: size.width, height: size.height)
+        .contentShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
+        .onDrop(of: [UTType.fileURL], isTargeted: $viewModel.isDropTargeted, perform: handleDrop)
+        .contextMenu {
+            Button(L("Settings…")) { actions.openSettings() }
+            Divider()
+            Button(L("Quit EasyNotch")) { NSApp.terminate(nil) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(.spring(response: 0.42, dampingFraction: 0.8), value: size)
+        .environment(\.colorScheme, .dark)
+        .foregroundStyle(.white)
+    }
+
+    @ViewBuilder
+    private func background(topRadius: CGFloat, bottomRadius: CGFloat) -> some View {
+        let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
+        if viewModel.isExpanded && settings.panelStyle == .glass {
+            ZStack(alignment: .top) {
+                shape.fill(Color.black.opacity(0.25))
+                    .glassEffect(.regular.tint(.black.opacity(0.45)), in: shape)
+                // Keep the strip at the camera black so it blends into the real notch
+                Rectangle().fill(Color.black)
+                    .frame(height: viewModel.notchSize.height)
+                    .mask(shape)
+            }
+        } else {
+            shape.fill(Color.black)
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if viewModel.isExpanded {
+            ExpandedNotchView()
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+        } else if let activity = viewModel.activity {
+            ActivityView(activity: activity)
+                .transition(.opacity)
+        } else if nowPlaying.showsInCollapsedNotch {
+            NowPlayingWings()
+                .transition(.opacity)
+        }
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard settings.shelfEnabled else { return false }
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                DispatchQueue.main.async { shelf.add([url]) }
+            }
+        }
+        viewModel.tab = .shelf
+        viewModel.setExpanded(true)
+        return true
+    }
+}
+
+// MARK: - Collapsed: Now Playing
+
+struct NowPlayingWings: View {
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var nowPlaying: NowPlayingService
+
+    var body: some View {
+        let height = viewModel.notchSize.height
+        HStack(spacing: 0) {
+            artwork
+                .frame(width: height - 10, height: height - 10)
+                .padding(.leading, 12)
+            Spacer(minLength: viewModel.notchSize.width)
+            EqualizerView(isPlaying: nowPlaying.track?.isPlaying ?? false,
+                          color: nowPlaying.track?.accent.map { Color(nsColor: $0) } ?? .white)
+                .frame(width: height - 10)
+                .padding(.trailing, 12)
+        }
+        .frame(height: height)
+    }
+
+    @ViewBuilder
+    private var artwork: some View {
+        if let image = nowPlaying.track?.artwork {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        } else {
+            Image(systemName: "music.note").font(.system(size: 12, weight: .semibold))
+        }
+    }
+}
+
+// MARK: - Collapsed: live activities
+
+struct ActivityView: View {
+    let activity: LiveActivity
+    @EnvironmentObject var viewModel: NotchViewModel
+
+    var body: some View {
+        switch activity {
+        case .notification(let notification):
+            NotificationCardView(notification: notification)
+                .padding(.top, viewModel.notchSize.height)
+        default:
+            wings
+        }
+    }
+
+    private var wings: some View {
+        HStack(spacing: 0) {
+            left
+                .frame(width: NotchViewModel.wingWidth - 14, alignment: .leading)
+                .padding(.leading, 14)
+            Spacer(minLength: viewModel.notchSize.width)
+            right
+                .frame(width: NotchViewModel.wingWidth - 14, alignment: .trailing)
+                .padding(.trailing, 14)
+        }
+        .frame(height: viewModel.notchSize.height)
+        .font(.system(size: 13, weight: .semibold))
+    }
+
+    @ViewBuilder
+    private var left: some View {
+        switch activity {
+        case .volume(let level, let muted):
+            Image(systemName: muted || level < 0.01 ? "speaker.slash.fill"
+                  : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
+                .contentTransition(.symbolEffect(.replace))
+        case .brightness(let level):
+            Image(systemName: level < 0.5 ? "sun.min.fill" : "sun.max.fill")
+        case .power(_, let charging):
+            Image(systemName: charging ? "bolt.fill" : "powerplug.portrait.fill")
+                .foregroundStyle(charging ? .green : .white)
+        case .audioOutput(_, let symbol):
+            Image(systemName: symbol)
+        case .agent(let session):
+            HStack(spacing: 5) {
+                Circle().fill(Color(nsColor: session.kind.color)).frame(width: 8, height: 8)
+                Image(systemName: "sparkles")
+            }
+        case .notification:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var right: some View {
+        switch activity {
+        case .volume(let level, let muted):
+            LevelBar(value: muted ? 0 : Double(level)).frame(width: 44)
+        case .brightness(let level):
+            LevelBar(value: Double(level), tint: .yellow).frame(width: 44)
+        case .power(let level, let charging):
+            Text("\(level)%").foregroundStyle(charging ? .green : .white).monospacedDigit()
+        case .audioOutput(let name, _):
+            Text(name).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+        case .agent(let session):
+            Text(session.status.shortTitle)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(session.status.color)
+                .lineLimit(1)
+        case .notification:
+            EmptyView()
+        }
+    }
+}
+
+extension AgentSession.Status {
+    var shortTitle: String {
+        switch self {
+        case .idle: return L("Ready")
+        case .working: return L("Working")
+        case .waiting: return L("Waiting")
+        case .done: return L("Done")
+        case .failed: return L("Failed")
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .idle: return .notchSecondary
+        case .working: return .blue
+        case .waiting: return .orange
+        case .done: return .green
+        case .failed: return .red
+        }
+    }
+}
+
+extension NSImage {
+    /// Average color of the image, used to tint the equalizer.
+    var averageColor: NSColor? {
+        guard let tiff = tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let small = bitmap.cgImage.flatMap({ image -> NSBitmapImageRep? in
+                  let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8,
+                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 4, bitsPerPixel: 32)
+                  guard let rep, let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+                  context.cgContext.interpolationQuality = .medium
+                  context.cgContext.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                  return rep
+              }),
+              let color = small.colorAt(x: 0, y: 0) else { return nil }
+        // Lighten dark covers so the bars stay visible
+        let brightness = max(color.brightnessComponent, 0.55)
+        return NSColor(hue: color.hueComponent, saturation: min(color.saturationComponent, 0.8),
+                       brightness: brightness, alpha: 1)
+    }
+}
