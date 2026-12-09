@@ -8,6 +8,15 @@ if let index = arguments.firstIndex(of: "--hook") {
 
 // `EasyNotch --show <tab>` opens the notch of the running app (for Shortcuts), `--hide` closes it
 // `--timer <minutes>` starts a countdown, `--timer stop` stops it
+// Diagnostics: `--debug-click <x> <y>` clicks at a point in the notch window (origin bottom left)
+if let index = arguments.firstIndex(of: "--debug-click"), arguments.count > index + 2 {
+    DistributedNotificationCenter.default().postNotificationName(
+        AppDelegate.showNotification, object: "click:\(arguments[index + 1]),\(arguments[index + 2])",
+        userInfo: nil, deliverImmediately: true)
+    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+    exit(0)
+}
+
 if let index = arguments.firstIndex(where: { $0 == "--show" || $0 == "--hide" || $0 == "--timer" }) {
     let value = arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
     let tab: String

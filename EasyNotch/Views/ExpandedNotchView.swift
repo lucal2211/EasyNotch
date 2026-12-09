@@ -76,7 +76,7 @@ struct ExpandedNotchView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(tab.title)
+                    .accessibilityLabel(tab.title)
                 }
             }
             .padding(.leading, 20)
@@ -97,7 +97,7 @@ struct ExpandedNotchView: View {
                         .foregroundStyle(Color.notchSecondary)
                 }
                 .buttonStyle(.plain)
-                .help(L("Settings…"))
+                .accessibilityLabel(L("Settings…"))
             }
             .padding(.trailing, 22)
         }
@@ -260,6 +260,9 @@ struct MediaPlayerView: View {
             }
             .compositingGroup()
             .clipShape(shape)
+            // The filled cover is much taller than the card; drawing is clipped, but without this
+            // it would still catch clicks far above the card, e.g. on the tab bar.
+            .allowsHitTesting(false)
         }
         .glassEffect(.regular.tint(accent.opacity(0.18)), in: shape)
         .animation(.easeInOut(duration: 0.6), value: track.accent)

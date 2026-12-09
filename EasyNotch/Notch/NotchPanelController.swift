@@ -127,13 +127,27 @@ final class NotchPanelController {
     /// Hands the keyboard back to the app the user works in. (Calling resignKey() directly
     /// only posts the notification and leaves AppKit thinking the panel is still key.)
     func giveUpKeyFocus() {
+        log.debug("giveUpKeyFocus key=\(self.panel.isKeyWindow)")
         guard panel.isKeyWindow else { return }
         panel.orderOut(nil)
         panel.orderFrontRegardless()
     }
 
+    /// Diagnostics: sends a click straight to the panel.
+    func debugClick(at point: CGPoint) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: panel.windowNumber, context: nil,
+                                              eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) {
+                panel.sendEvent(event)
+            }
+        }
+    }
+
     /// Lets text fields in the notch receive keyboard input.
     func makeKey() {
+        log.debug("makeKey")
         panel.makeKeyAndOrderFront(nil)
     }
 }

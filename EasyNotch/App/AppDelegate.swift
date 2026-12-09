@@ -246,7 +246,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showRequested(_ notification: Notification) {
         let value = notification.object as? String ?? "home"
         DispatchQueue.main.async {
-            if value.hasPrefix("timer:") {
+            if value.hasPrefix("click:") {
+                let parts = value.dropFirst(6).split(separator: ",").compactMap { Double($0) }
+                if parts.count == 2 { self.panelController?.debugClick(at: CGPoint(x: parts[0], y: parts[1])) }
+            } else if value.hasPrefix("timer:") {
                 let argument = String(value.dropFirst(6))
                 if let minutes = Double(argument.replacingOccurrences(of: ",", with: ".")) {
                     self.timer.startTimer(minutes: minutes)

@@ -67,7 +67,9 @@ enum PersistentActivity: Equatable {
 /// Shared state between the window controller and the SwiftUI views.
 final class NotchViewModel: ObservableObject {
     @Published var isExpanded = false
-    @Published var tab: NotchTab = .home
+    @Published var tab: NotchTab = .home {
+        didSet { log.debug("tab \(oldValue.rawValue, privacy: .public) -> \(self.tab.rawValue, privacy: .public)") }
+    }
     @Published private(set) var activity: LiveActivity?
     @Published var isDropTargeted = false
     /// Keeps the notch open while the user types (chat, notification reply).
@@ -144,6 +146,7 @@ final class NotchViewModel: ObservableObject {
 
     func setExpanded(_ value: Bool) {
         guard value != isExpanded else { return }
+        log.debug("setExpanded \(value) tab=\(self.tab.rawValue, privacy: .public)")
         if value && AppSettings.shared.hapticsEnabled {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
