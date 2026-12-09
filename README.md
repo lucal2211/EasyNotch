@@ -29,7 +29,7 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 ## Installation
 
 1. Download `EasyNotch-x.y.dmg` from [Releases](../../releases), open it and drag `EasyNotch.app` to **Applications**.
-2. The app is not notarized. On first launch: right-click → **Open**, or click "Open Anyway" in *System Settings → Privacy & Security*.
+2. The app is not notarized, so macOS blocks the first launch. Try to open it once, click **Done**, then go to *System Settings → Privacy & Security*, click **Open Anyway** next to EasyNotch and confirm with your password. Or run `xattr -dr com.apple.quarantine /Applications/EasyNotch.app` in Terminal.
 3. Allow EasyNotch in *Privacy & Security → Accessibility* (volume/brightness display and notifications).
 4. Optional: allow Calendar access, connect Claude Code / Codex and add an API key in *Settings → AI*.
 
