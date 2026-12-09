@@ -15,6 +15,10 @@ struct ShelfView: View {
                 Text("\(shelf.items.count)").font(.system(size: 12)).foregroundStyle(Color.notchTertiary)
                 Spacer()
                 if !shelf.items.isEmpty {
+                    Button { shelf.compress(shelf.items) } label: {
+                        Label(L("Compress"), systemImage: "doc.zipper").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.plain).help(L("Zip all"))
                     Button { shelf.airDrop(shelf.items) } label: {
                         Label(L("AirDrop"), systemImage: "dot.radiowaves.up.forward").labelStyle(.iconOnly)
                     }
@@ -99,10 +103,16 @@ struct FileTile: View {
         }
         .onHover { isHovering = $0 }
         .onTapGesture(count: 2) { shelf.open(url) }
+        .onTapGesture { shelf.quickLook(url) }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .contextMenu {
             Button(L("Open")) { shelf.open(url) }
+            Button(L("Quick Look")) { shelf.quickLook(url) }
             Button(L("Show in Finder")) { shelf.revealInFinder(url) }
+            Divider()
+            Button(L("Compress")) { shelf.compress([url]) }
+            Button(L("Move to…")) { shelf.transfer([url], move: true) }
+            Button(L("Copy to…")) { shelf.transfer([url], move: false) }
             Button(L("AirDrop")) { shelf.airDrop([url]) }
             Divider()
             Button(L("Remove from Shelf")) { shelf.remove(url) }

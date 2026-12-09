@@ -8,14 +8,16 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label(L("General"), systemImage: "gearshape") }
             FeatureSettings().tabItem { Label(L("Features"), systemImage: "square.grid.2x2") }
             AISettings().tabItem { Label(L("AI"), systemImage: "sparkles") }
+            SmartHomeSettings().tabItem { Label(L("Smart Home"), systemImage: "house") }
             PermissionSettings().tabItem { Label(L("Permissions"), systemImage: "lock.shield") }
         }
-        .frame(width: 520, height: 470)
+        .frame(width: 560, height: 560)
     }
 }
 
 private struct GeneralSettings: View {
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var weather: WeatherService
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var language = AppLanguage.current
     @State private var languageChanged = false
@@ -32,6 +34,18 @@ private struct GeneralSettings: View {
                     Text(String(format: "%.2f s", settings.hoverDelay)).monospacedDigit().frame(width: 52)
                 }
                 Toggle(L("Haptic feedback when opening"), isOn: $settings.hapticsEnabled)
+                Picker(L("Shortcut to open the notch"), selection: $settings.hotKey) {
+                    ForEach(HotKeyCombo.allCases) { Text($0.title).tag($0) }
+                }
+            }
+
+            Section(L("Weather")) {
+                TextField(L("City"), text: $settings.weatherCity, prompt: Text("Darmstadt"))
+                    .onSubmit { weather.refresh() }
+                if let current = weather.weather {
+                    Text("\(current.place): \(Int(current.temperature.rounded()))°")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section {
@@ -79,9 +93,15 @@ private struct FeatureSettings: View {
         Form {
             Section(L("In the notch")) {
                 Toggle(L("Now Playing"), isOn: $settings.nowPlayingEnabled)
+                Toggle(L("Lyrics"), isOn: $settings.lyricsEnabled)
+                if settings.lyricsEnabled {
+                    Toggle(L("Lyrics in the closed notch"), isOn: $settings.lyricsInClosedNotch)
+                }
                 Toggle(L("Calendar"), isOn: $settings.calendarEnabled)
+                Toggle(L("Reminders"), isOn: $settings.remindersEnabled)
                 Toggle(L("Battery and charging"), isOn: $settings.batteryEnabled)
                 Toggle(L("Volume and brightness display"), isOn: $settings.hudEnabled)
+                Toggle(L("Hints for microphone, camera and Focus"), isOn: $settings.liveHintsEnabled)
             }
             Section(L("Tabs")) {
                 Toggle(L("File shelf"), isOn: $settings.shelfEnabled)
@@ -89,6 +109,8 @@ private struct FeatureSettings: View {
                 if settings.clipboardEnabled {
                     Stepper(LF("Keep %d items", settings.clipboardLimit), value: $settings.clipboardLimit, in: 10...200, step: 10)
                 }
+                Toggle(L("Tools (timer, keep awake, system, audio, text, mirror)"), isOn: $settings.toolsEnabled)
+                Toggle(L("Smart Home and widgets"), isOn: $settings.smartEnabled)
                 Toggle(L("Coding agents"), isOn: $settings.agentsEnabled)
                 Toggle(L("AI chat"), isOn: $settings.chatEnabled)
             }
@@ -129,6 +151,7 @@ private struct AISettings: View {
                         }
                     }
                 }
+                Toggle(L("Answer Claude Code permission requests in the notch"), isOn: $settings.approvalsEnabled)
                 Text(L("Adds hooks to the agent's settings (a backup is written first). Codex asks you once to trust the new hooks: run /hooks in Codex or allow them in the Codex app."))
                     .font(.caption).foregroundStyle(.secondary)
                 if !Bundle.main.bundlePath.hasPrefix("/Applications") {
@@ -203,5 +226,70 @@ private struct PermissionSettings: View {
                 Button(L("Allow…"), action: action)
             }
         }
+    }
+}
+
+private struct SmartHomeSettings: View {
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var homeAssistant: HomeAssistantService
+    @EnvironmentObject var widgets: CustomWidgetService
+    @State private var token = Keychain.read(HomeAssistantService.tokenAccount) ?? ""
+
+    var body: some View {
+        Form {
+            Section("Home Assistant") {
+                TextField(L("Address"), text: $settings.homeAssistantURL, prompt: Text("http://homeassistant.local:8123"))
+                SecureField(L("Long-lived access token"), text: $token)
+                    .onChange(of: token) { Keychain.write(token, account: HomeAssistantService.tokenAccount) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("Entities")).font(.callout)
+                    TextEditor(text: $settings.homeAssistantEntities)
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(height: 70)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+                }
+                Text(L("One entity ID per line, e.g. light.living_room, cover.terrace, camera.garage. Create the token in your Home Assistant profile under Security."))
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button(L("Test connection")) { homeAssistant.refresh() }
+                    if let error = homeAssistant.error {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    } else if !homeAssistant.entities.isEmpty {
+                        Text(LF("%d entities loaded", homeAssistant.entities.count)).font(.caption).foregroundStyle(.green)
+                    }
+                }
+            }
+
+            Section(L("Custom widgets")) {
+                ForEach($widgets.widgets) { $widget in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            TextField(L("Name"), text: $widget.name)
+                            Picker("", selection: $widget.kind) {
+                                ForEach(CustomWidget.Kind.allCases) { Text($0.title).tag($0) }
+                            }
+                            .labelsHidden()
+                            .frame(width: 170)
+                            Button(role: .destructive) {
+                                widgets.widgets.removeAll { $0.id == widget.id }
+                            } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless)
+                        }
+                        TextField(widget.kind == .command ? L("Command, e.g. uptime") : L("Address, e.g. example.com"),
+                                  text: $widget.value)
+                            .font(.system(size: 12, design: .monospaced))
+                        Stepper(LF("Every %d s", Int(widget.interval)), value: $widget.interval, in: 10...3600, step: 10)
+                            .font(.caption)
+                    }
+                    .padding(.vertical, 4)
+                }
+                Button {
+                    widgets.widgets.append(CustomWidget(name: L("New widget"), kind: .url, value: ""))
+                } label: { Label(L("Add widget"), systemImage: "plus") }
+                Text(L("Commands run with your user rights in zsh. Only add commands you trust."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 }

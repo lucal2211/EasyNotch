@@ -9,6 +9,23 @@ struct BannerNotification: Identifiable, Equatable {
     let body: String
     let date: Date
     let canReply: Bool
+    /// Extra buttons the banner offers (e.g. "Accept", "Decline", "Mark as Read"), as raw AX action names.
+    var actions: [String] = []
+
+    /// Incoming FaceTime / phone / WhatsApp calls offer accept and decline.
+    var isCall: Bool {
+        actions.contains { name in
+            let title = BannerNotification.title(of: name).lowercased()
+            return ["accept", "annehmen", "answer"].contains { title.contains($0) }
+        }
+    }
+
+    /// "Name:Accept\nTarget:0x0\nSelector:(null)" → "Accept"
+    static func title(of action: String) -> String {
+        guard action.hasPrefix("Name:") else { return action }
+        let rest = action.dropFirst(5)
+        return String(rest.split(separator: "\n").first ?? Substring(rest))
+    }
 
     static func == (lhs: BannerNotification, rhs: BannerNotification) -> Bool { lhs.id == rhs.id }
 
@@ -96,11 +113,18 @@ final class NotificationMirror: ObservableObject {
 
         let title = texts[0]
         let body = texts.dropFirst().joined(separator: "\n")
-        let actions = AX.actionNames(element).map { $0.lowercased() }
+        let rawActions = AX.actionNames(element)
+        let actions = rawActions.map { $0.lowercased() }
         let canReply = actions.contains { action in replyNames.contains { action.contains($0) } }
+        let skipped = replyNames + ["close", "schließen", "show details", "details", "options", "optionen"]
+        let extra = rawActions.filter { action in
+            guard action.hasPrefix("Name:") else { return false }
+            let name = BannerNotification.title(of: action).lowercased()
+            return !skipped.contains { name.contains($0) }
+        }
 
         return BannerNotification(id: "\(appName)|\(title)|\(body)", appName: appName, title: title,
-                                  body: body, date: Date(), canReply: canReply)
+                                  body: body, date: Date(), canReply: canReply, actions: Array(extra.prefix(2)))
     }
 
     private static func collectTexts(_ element: AXUIElement, depth: Int, into texts: inout [String]) {
@@ -170,6 +194,12 @@ final class NotificationMirror: ObservableObject {
             let ok = setResult == .success && sent
             DispatchQueue.main.async { completion(ok) }
         }
+    }
+
+    /// Runs one of the banner's own buttons, e.g. accepting a call.
+    func perform(_ action: String, on notification: BannerNotification) -> Bool {
+        guard let banner = liveBanners[notification.id] else { return false }
+        return AXUIElementPerformAction(banner, action as CFString) == .success
     }
 
     /// Opens the notification like a click on the banner, or at least the sending app.

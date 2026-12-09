@@ -35,13 +35,15 @@ final class LyricsService: ObservableObject {
         isLoading = true
         task = Task { [weak self] in
             let result = await Self.fetch(title: track.title, artist: track.artist, album: track.album, duration: track.duration)
-            await MainActor.run {
-                guard let self, self.currentKey == key else { return }
-                self.cache[key] = result
-                self.lines = result
-                self.isLoading = false
-            }
+            await self?.apply(result, for: key)
         }
+    }
+
+    @MainActor private func apply(_ result: [Line], for key: String) {
+        cache[key] = result
+        guard currentKey == key else { return }
+        lines = result
+        isLoading = false
     }
 
     /// The line being sung at `position` seconds.

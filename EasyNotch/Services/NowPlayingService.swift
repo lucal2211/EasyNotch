@@ -17,6 +17,11 @@ final class NowPlayingService: ObservableObject {
         var timestamp: Date?
         var rate: Double
         var isPlaying: Bool
+        /// MediaRemote modes: shuffle 1 off, 2 albums, 3 tracks; repeat 1 off, 2 one, 3 all
+        var shuffleMode: Int?
+        var repeatMode: Int?
+
+        var isShuffling: Bool { (shuffleMode ?? 1) > 1 }
 
         /// Estimated playback position right now.
         func position(at date: Date = Date()) -> Double {
@@ -162,6 +167,21 @@ final class NowPlayingService: ObservableObject {
         }
 
         let isPlaying = state["playing"] as? Bool ?? false
+
+        // Apple Music reports shuffle/repeat only inside its supported commands
+        var shuffle = (state["shuffleMode"] as? NSNumber)?.intValue
+        var repeatMode = (state["repeatMode"] as? NSNumber)?.intValue
+        if let commands = state["supportedCommands"] as? [[String: Any]] {
+            for command in commands {
+                guard let options = command["options"] as? [String: Any] else { continue }
+                if shuffle == nil, let value = options["kMRMediaRemoteCommandInfoShuffleMode"] as? NSNumber {
+                    shuffle = value.intValue
+                }
+                if repeatMode == nil, let value = options["kMRMediaRemoteCommandInfoRepeatMode"] as? NSNumber {
+                    repeatMode = value.intValue
+                }
+            }
+        }
         let newTrack = Track(
             title: title,
             artist: state["artist"] as? String ?? "",
@@ -173,7 +193,9 @@ final class NowPlayingService: ObservableObject {
             elapsed: seconds("elapsedTimeMicros"),
             timestamp: seconds("timestampEpochMicros").map { Date(timeIntervalSince1970: $0) },
             rate: (state["playbackRate"] as? NSNumber)?.doubleValue ?? 1,
-            isPlaying: isPlaying)
+            isPlaying: isPlaying,
+            shuffleMode: shuffle,
+            repeatMode: repeatMode)
 
         if track?.isPlaying == true && !isPlaying {
             lastPlayed = Date()
@@ -195,6 +217,28 @@ final class NowPlayingService: ObservableObject {
             track = current
         }
         runAdapter(["send", String(command.rawValue)])
+    }
+
+    func toggleShuffle() {
+        guard var current = track else { return }
+        let next = current.isShuffling ? 1 : 3
+        current.shuffleMode = next
+        track = current
+        runAdapter(["shuffle", String(next)])
+    }
+
+    /// Off → all → one → off, like the Music app.
+    func cycleRepeat() {
+        guard var current = track else { return }
+        let next: Int
+        switch current.repeatMode ?? 1 {
+        case 3: next = 2
+        case 2: next = 1
+        default: next = 3
+        }
+        current.repeatMode = next
+        track = current
+        runAdapter(["repeat", String(next)])
     }
 
     func seek(to seconds: Double) {

@@ -68,7 +68,7 @@ final class NotchPanelController {
     /// Screen rectangle currently covered by the visible notch shape.
     private func shapeRect() -> NSRect {
         guard let screen else { return .zero }
-        let size = viewModel.currentSize(nowPlaying: nowPlaying?.showsInCollapsedNotch ?? false)
+        let size = viewModel.currentSize()
         return NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
                       width: size.width, height: size.height)
     }

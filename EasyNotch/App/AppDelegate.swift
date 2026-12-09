@@ -19,6 +19,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let chat = ChatService()
     private let mediaKeys = MediaKeyTap()
     private let audioOutput = AudioOutputService()
+    private let timer = TimerService()
+    private let keepAwake = KeepAwakeService()
+    private let stats = SystemStatsService()
+    private let weather = WeatherService()
+    private let lyrics = LyricsService()
+    private let dictation = DictationService()
+    private let homeAssistant = HomeAssistantService()
+    private let widgets = CustomWidgetService()
+    private let hotKey = HotKeyService()
+    private let deviceActivity = DeviceActivityService()
+    private let deviceActivityProxy = DeviceActivityProxy()
+    private var persistentTimer: Timer?
 
     private var panelController: NotchPanelController?
     private var settingsWindow: NSWindow?
@@ -39,6 +51,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(agents)
             .environmentObject(usage)
             .environmentObject(chat)
+            .environmentObject(timer)
+            .environmentObject(keepAwake)
+            .environmentObject(stats)
+            .environmentObject(weather)
+            .environmentObject(lyrics)
+            .environmentObject(dictation)
+            .environmentObject(homeAssistant)
+            .environmentObject(widgets)
+            .environmentObject(deviceActivityProxy)
+
+        deviceActivityProxy.service = deviceActivity
 
         let controller = NotchPanelController(viewModel: viewModel, rootView: root, nowPlaying: nowPlaying)
         panelController = controller
@@ -61,6 +84,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.start()
         audioOutput.start()
         agents.start()
+        weather.start()
+
+        hotKey.onPress = { [weak self] in self?.toggleFromHotKey() }
+
+        // Closed-notch content (music, lyrics, timer, dictation) is re-evaluated twice a second
+        persistentTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.updatePersistent()
+        }
+        nowPlaying.$track
+            .removeDuplicates { $0?.title == $1?.title && $0?.artist == $1?.artist }
+            .sink { [weak self] track in self?.lyrics.update(for: track) }
+            .store(in: &cancellables)
 
         if !Permissions.hasAccessibility && (settings.hudEnabled || settings.notificationsEnabled) {
             Permissions.requestAccessibility()
@@ -79,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         nowPlaying.stop()
         mediaKeys.stop()
+        keepAwake.deactivate()
     }
 
     // MARK: Features
@@ -96,10 +132,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usageStarted = true
             usage.start()
         }
+        hotKey.register(settings.hotKey)
+        if settings.liveHintsEnabled { deviceActivity.start() } else { deviceActivity.stop() }
+        if settings.remindersEnabled && !remindersStarted {
+            remindersStarted = true
+            calendar.startReminders()
+        }
+        if weather.weather?.place.isEmpty ?? true, !settings.weatherCity.isEmpty, weatherCity != settings.weatherCity {
+            weatherCity = settings.weatherCity
+            weather.refresh()
+        }
     }
 
     private var calendarStarted = false
     private var usageStarted = false
+    private var remindersStarted = false
+    private var weatherCity = ""
+
+    /// What the closed notch shows when no live activity is running.
+    private func updatePersistent() {
+        let new: PersistentActivity?
+        if dictation.isRecording {
+            new = .recording
+        } else if timer.isActive {
+            new = .timer
+        } else if nowPlaying.showsInCollapsedNotch {
+            var line: String?
+            if settings.lyricsEnabled && settings.lyricsInClosedNotch, let track = nowPlaying.track, track.isPlaying {
+                line = lyrics.line(at: track.position())
+            }
+            new = .nowPlaying(lyric: line)
+        } else {
+            new = nil
+        }
+        if viewModel.persistent != new {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { viewModel.persistent = new }
+        }
+    }
+
+    private func toggleFromHotKey() {
+        if viewModel.isExpanded {
+            viewModel.isPinned = false
+            viewModel.setExpanded(false)
+        } else {
+            viewModel.isPinned = true
+            viewModel.setExpanded(true)
+            panelController?.makeKey()
+        }
+    }
 
     private func wireLiveActivities() {
         mediaKeys.onVolume = { [weak self] level, muted in
@@ -121,15 +201,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.viewModel.show(.notification(notification), for: 6)
         }
         agents.onAttention = { [weak self] session in
-            guard let self, self.settings.agentsEnabled, !self.viewModel.isExpanded else { return }
+            guard let self, self.settings.agentsEnabled else { return }
+            if session.approval != nil {
+                // Permission requests even interrupt the open panel, they block the agent
+                self.viewModel.setExpanded(false)
+                self.viewModel.show(.approval(session), for: 55)
+                self.panelController?.makeKey()
+                return
+            }
+            guard !self.viewModel.isExpanded else { return }
             self.viewModel.show(.agent(session), for: session.status == .waiting ? 8 : 4)
+        }
+        timer.onFinished = { [weak self] in
+            self?.viewModel.show(.hint(symbol: "timer", text: L("Time's up"), tint: .orange), for: 6)
+            if AppSettings.shared.hapticsEnabled {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+        }
+        power.onLowBattery = { [weak self] level in
+            guard let self, self.settings.batteryEnabled else { return }
+            self.viewModel.show(.hint(symbol: level <= 10 ? "battery.0percent" : "battery.25percent",
+                                      text: "\(level) %", tint: .red), for: 4)
+        }
+        dictation.onRecordingChange = { [weak self] recording in
+            self?.deviceActivity.ownMicrophoneUse = recording
+        }
+        deviceActivity.onEvent = { [weak self] event in
+            guard let self, self.settings.liveHintsEnabled, !self.viewModel.isExpanded else { return }
+            switch event {
+            case .microphone(let on):
+                self.viewModel.show(.hint(symbol: on ? "mic.fill" : "mic.slash.fill",
+                                          text: on ? L("Mic on") : L("Mic off"), tint: on ? .orange : .white), for: 2.5)
+            case .camera(let on):
+                self.viewModel.show(.hint(symbol: on ? "video.fill" : "video.slash.fill",
+                                          text: on ? L("Camera on") : L("Camera off"), tint: on ? .green : .white), for: 2.5)
+            case .focus(let name):
+                self.viewModel.show(.hint(symbol: name == nil ? "moon" : "moon.fill",
+                                          text: name ?? L("Focus off"), tint: name == nil ? .white : .blue), for: 2.5)
+            }
         }
     }
 
     @objc private func showRequested(_ notification: Notification) {
         let value = notification.object as? String ?? "home"
         DispatchQueue.main.async {
-            if value == "hide" {
+            if value.hasPrefix("timer:") {
+                let argument = String(value.dropFirst(6))
+                if let minutes = Double(argument.replacingOccurrences(of: ",", with: ".")) {
+                    self.timer.startTimer(minutes: minutes)
+                } else {
+                    self.timer.stop()
+                }
+            } else if value == "hide" {
                 self.viewModel.isPinned = false
                 self.viewModel.setExpanded(false)
             } else {
@@ -149,6 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(settings)
                 .environmentObject(agents)
                 .environmentObject(calendar)
+                .environmentObject(widgets)
+                .environmentObject(homeAssistant)
+                .environmentObject(weather)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = L("EasyNotch Settings")
             window.styleMask = [.titled, .closable, .miniaturizable]

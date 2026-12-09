@@ -150,9 +150,19 @@ struct SessionRow: View {
                 Text(session.detail).font(.system(size: 10)).foregroundStyle(Color.notchSecondary).lineLimit(1)
             }
             Spacer()
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(elapsed(at: context.date)).font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(Color.notchTertiary)
+            if session.approval != nil {
+                HStack(spacing: 4) {
+                    Button { agents.decide(session, "allow") } label: { Image(systemName: "checkmark") }
+                        .buttonStyle(.glassProminent).tint(.green).help(L("Allow"))
+                    Button { agents.decide(session, "deny") } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.glass).help(L("Deny"))
+                }
+                .controlSize(.small)
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(elapsed(at: context.date)).font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(Color.notchTertiary)
+                }
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
@@ -321,10 +331,36 @@ struct NotificationCardView: View {
                 }
             }
 
-            if notification.canReply && !replying && result == nil {
-                Button(L("Reply")) { startReply() }
-                    .controlSize(.small)
-                    .buttonStyle(.glass)
+            if result == nil && !replying {
+                VStack(spacing: 4) {
+                    if notification.isCall {
+                        HStack(spacing: 6) {
+                            ForEach(notification.actions, id: \.self) { action in
+                                let title = BannerNotification.title(of: action)
+                                let accept = ["accept", "annehmen", "answer"].contains { title.lowercased().contains($0) }
+                                Button { run(action) } label: {
+                                    Image(systemName: accept ? "phone.fill" : "phone.down.fill")
+                                        .frame(width: 26, height: 26)
+                                }
+                                .buttonStyle(.glassProminent)
+                                .buttonBorderShape(.circle)
+                                .tint(accept ? .green : .red)
+                                .help(title)
+                            }
+                        }
+                    } else {
+                        if notification.canReply {
+                            Button(L("Reply")) { startReply() }
+                                .controlSize(.small)
+                                .buttonStyle(.glass)
+                        }
+                        ForEach(notification.actions, id: \.self) { action in
+                            Button(BannerNotification.title(of: action)) { run(action) }
+                                .controlSize(.small)
+                                .buttonStyle(.glass)
+                        }
+                    }
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -337,6 +373,14 @@ struct NotificationCardView: View {
             }
         }
         .onHover { hovering in viewModel.holdActivity(hovering || replying) }
+    }
+
+    private func run(_ action: String) {
+        if notifications.perform(action, on: notification) {
+            viewModel.clearActivity()
+        } else {
+            result = L("Couldn't reply here – the banner is gone. Click to open the app.")
+        }
     }
 
     private func startReply() {

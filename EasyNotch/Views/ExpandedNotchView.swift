@@ -13,6 +13,8 @@ struct ExpandedNotchView: View {
             case .home: return true
             case .shelf: return settings.shelfEnabled
             case .clipboard: return settings.clipboardEnabled
+            case .tools: return settings.toolsEnabled
+            case .smart: return settings.smartEnabled
             case .agents: return settings.agentsEnabled
             case .chat: return settings.chatEnabled
             }
@@ -27,6 +29,8 @@ struct ExpandedNotchView: View {
                 case .home: HomeView()
                 case .shelf: ShelfView()
                 case .clipboard: ClipboardView()
+                case .tools: ToolsView()
+                case .smart: SmartView()
                 case .agents: AgentsView()
                 case .chat: ChatView()
                 }
@@ -55,14 +59,14 @@ struct ExpandedNotchView: View {
     /// The row next to the camera: tabs on the left, status on the right.
     private var header: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 ForEach(tabs) { tab in
                     Button {
                         viewModel.tab = tab
                     } label: {
                         Image(systemName: tab.symbol)
                             .font(.system(size: 12, weight: .semibold))
-                            .frame(width: 30, height: 24)
+                            .frame(width: 29, height: 24)
                             .foregroundStyle(viewModel.tab == tab ? Color.white : Color.white.opacity(0.5))
                             .background {
                                 if viewModel.tab == tab {
@@ -125,7 +129,7 @@ struct HomeView: View {
             }
             if settings.calendarEnabled {
                 CalendarPanel()
-                    .frame(width: settings.nowPlayingEnabled ? 210 : nil)
+                    .frame(width: settings.nowPlayingEnabled ? 230 : nil)
                     .frame(maxWidth: settings.nowPlayingEnabled ? nil : .infinity, maxHeight: .infinity)
             }
             if !settings.nowPlayingEnabled && !settings.calendarEnabled {
@@ -140,6 +144,7 @@ struct HomeView: View {
 struct MediaPlayerView: View {
     @EnvironmentObject var nowPlaying: NowPlayingService
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var lyrics: LyricsService
 
     var body: some View {
         Group {
@@ -189,6 +194,18 @@ struct MediaPlayerView: View {
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
+                    if settings.lyricsEnabled && !lyrics.lines.isEmpty {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                            let line = lyrics.line(at: track.position(at: context.date)) ?? "♪"
+                            Text(line)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(accent.opacity(0.95))
+                                .lineLimit(1)
+                                .id(line)
+                                .transition(.opacity)
+                                .animation(.easeOut(duration: 0.2), value: line)
+                        }
+                    }
                 }
 
                 if let duration = track.duration, duration > 0 {
@@ -207,12 +224,17 @@ struct MediaPlayerView: View {
                     }
                 }
 
-                HStack(spacing: 22) {
+                HStack(spacing: 14) {
+                    modeButton("shuffle", active: track.isShuffling, accent: accent) { nowPlaying.toggleShuffle() }
+                        .opacity(track.shuffleMode == nil ? 0.35 : 1)
                     controlButton("backward.fill", size: 15) { nowPlaying.send(.previousTrack) }
                     controlButton(track.isPlaying ? "pause.fill" : "play.fill", size: 22) {
                         nowPlaying.send(.togglePlayPause)
                     }
                     controlButton("forward.fill", size: 15) { nowPlaying.send(.nextTrack) }
+                    modeButton(track.repeatMode == 2 ? "repeat.1" : "repeat",
+                               active: (track.repeatMode ?? 1) > 1, accent: accent) { nowPlaying.cycleRepeat() }
+                        .opacity(track.repeatMode == nil ? 0.35 : 1)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -255,6 +277,18 @@ struct MediaPlayerView: View {
         }
     }
 
+    private func modeButton(_ symbol: String, active: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(active ? accent : .white.opacity(0.5))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(active ? accent.opacity(0.2) : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func controlButton(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
@@ -273,52 +307,127 @@ struct MediaPlayerView: View {
 }
 
 struct CalendarPanel: View {
+    enum Mode: String { case events, reminders }
+
     @EnvironmentObject var calendar: CalendarService
+    @EnvironmentObject var weather: WeatherService
     @EnvironmentObject var settings: AppSettings
+    @AppStorage("homePanelMode") private var mode: Mode = .events
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide)))
-                    .font(.system(size: 13, weight: .semibold))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Date.now.formatted(.dateTime.weekday(.wide)))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(Date.now.formatted(.dateTime.day().month(.abbreviated)))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                }
                 Spacer()
-                Text(Date.now.formatted(.dateTime.day().month(.abbreviated)))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
+                if let current = weather.weather {
+                    HStack(spacing: 5) {
+                        Image(systemName: current.symbol).symbolRenderingMode(.multicolor)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("\(Int(current.temperature.rounded()))°").font(.system(size: 13, weight: .semibold))
+                            Text("\(Int(current.high.rounded()))° / \(Int(current.low.rounded()))°")
+                                .font(.system(size: 9)).foregroundStyle(Color.notchSecondary)
+                        }
+                    }
+                    .help(current.place)
+                }
             }
 
-            if calendar.status != .fullAccess {
-                Spacer()
-                Button(L("Allow Calendar Access")) {
-                    if calendar.status == .notDetermined { calendar.requestAccess() } else { Permissions.openCalendarSettings() }
+            if settings.remindersEnabled {
+                HStack(spacing: 4) {
+                    modeButton(.events, L("Events"))
+                    modeButton(.reminders, L("Reminders"))
                 }
-                .controlSize(.small)
-                Spacer()
-            } else if calendar.events.isEmpty {
-                Spacer()
-                Text(L("No upcoming events"))
-                    .font(.system(size: 12)).foregroundStyle(Color.notchSecondary)
-                    .frame(maxWidth: .infinity)
-                Spacer()
+            }
+
+            if mode == .reminders && settings.remindersEnabled {
+                remindersList
             } else {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(calendar.events.prefix(3)) { event in
-                        HStack(spacing: 8) {
-                            Capsule().fill(Color(nsColor: event.color)).frame(width: 3, height: 28)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(event.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                                Text(timeText(event)).font(.system(size: 10)).foregroundStyle(Color.notchSecondary)
+                eventsList
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .notchCard(settings.panelStyle)
+        .onAppear { if mode == .reminders { calendar.loadReminders() } }
+    }
+
+    private func modeButton(_ value: Mode, _ title: String) -> some View {
+        Button {
+            mode = value
+            if value == .reminders { calendar.startReminders() }
+        } label: {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(mode == value ? 0.16 : 0)))
+                .foregroundStyle(mode == value ? Color.white : Color.notchSecondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var eventsList: some View {
+        if calendar.status != .fullAccess {
+            Button(L("Allow Calendar Access")) {
+                if calendar.status == .notDetermined { calendar.requestAccess() } else { Permissions.openCalendarSettings() }
+            }
+            .controlSize(.small)
+        } else if calendar.events.isEmpty {
+            Text(L("No upcoming events"))
+                .font(.system(size: 12)).foregroundStyle(Color.notchSecondary)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(calendar.events.prefix(3)) { event in
+                    HStack(spacing: 8) {
+                        Capsule().fill(Color(nsColor: event.color)).frame(width: 3, height: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(event.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                            Text(timeText(event)).font(.system(size: 10)).foregroundStyle(Color.notchSecondary)
+                        }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { calendar.openCalendar() }
+        }
+    }
+
+    @ViewBuilder
+    private var remindersList: some View {
+        if calendar.reminderStatus != .fullAccess {
+            Button(L("Allow Reminders Access")) {
+                if calendar.reminderStatus == .notDetermined { calendar.requestReminderAccess() } else { calendar.openReminders() }
+            }
+            .controlSize(.small)
+        } else if calendar.reminders.isEmpty {
+            Text(L("All done 🎉")).font(.system(size: 12)).foregroundStyle(Color.notchSecondary)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(calendar.reminders.prefix(4)) { reminder in
+                    HStack(spacing: 8) {
+                        Button { withAnimation { calendar.complete(reminder) } } label: {
+                            Image(systemName: "circle").foregroundStyle(Color(nsColor: reminder.color))
+                        }
+                        .buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(reminder.title).font(.system(size: 12)).lineLimit(1)
+                            if let due = reminder.due {
+                                Text(due.formatted(.relative(presentation: .named)))
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(due < Date() ? .red : Color.notchSecondary)
                             }
                         }
                     }
                 }
-                Spacer(minLength: 0)
             }
         }
-        .padding(12)
-        .notchCard(settings.panelStyle)
-        .contentShape(Rectangle())
-        .onTapGesture { calendar.openCalendar() }
     }
 
     private func timeText(_ event: CalendarService.Event) -> String {

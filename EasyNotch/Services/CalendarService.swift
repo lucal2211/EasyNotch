@@ -13,8 +13,17 @@ final class CalendarService: ObservableObject {
         let color: NSColor
     }
 
+    struct Reminder: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let due: Date?
+        let color: NSColor
+    }
+
     @Published private(set) var events: [Event] = []
     @Published private(set) var status = EKEventStore.authorizationStatus(for: .event)
+    @Published private(set) var reminders: [Reminder] = []
+    @Published private(set) var reminderStatus = EKEventStore.authorizationStatus(for: .reminder)
 
     private let store = EKEventStore()
     private var timer: Timer?
@@ -32,8 +41,55 @@ final class CalendarService: ObservableObject {
 
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             self?.load()
+            self?.loadReminders()
         }
         timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.load() }
+    }
+
+    // MARK: Reminders
+
+    func startReminders() {
+        reminderStatus = EKEventStore.authorizationStatus(for: .reminder)
+        if reminderStatus == .fullAccess { loadReminders() }
+    }
+
+    func requestReminderAccess() {
+        store.requestFullAccessToReminders { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.reminderStatus = EKEventStore.authorizationStatus(for: .reminder)
+                self?.loadReminders()
+            }
+        }
+    }
+
+    func loadReminders() {
+        guard reminderStatus == .fullAccess else { return }
+        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        store.fetchReminders(matching: predicate) { [weak self] result in
+            let items = (result ?? [])
+                .sorted { lhs, rhs in
+                    let l = lhs.dueDateComponents?.date ?? .distantFuture
+                    let r = rhs.dueDateComponents?.date ?? .distantFuture
+                    return l < r
+                }
+                .prefix(6)
+                .map { Reminder(id: $0.calendarItemIdentifier, title: $0.title ?? L("Untitled"),
+                                due: $0.dueDateComponents?.date, color: $0.calendar.color ?? .systemOrange) }
+            DispatchQueue.main.async { self?.reminders = Array(items) }
+        }
+    }
+
+    func complete(_ reminder: Reminder) {
+        guard let item = store.calendarItem(withIdentifier: reminder.id) as? EKReminder else { return }
+        item.isCompleted = true
+        try? store.save(item, commit: true)
+        reminders.removeAll { $0.id == reminder.id }
+    }
+
+    func openReminders() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
     }
 
     func requestAccess() {

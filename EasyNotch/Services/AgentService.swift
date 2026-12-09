@@ -43,6 +43,13 @@ struct AgentSession: Identifiable, Equatable {
         case idle, working, waiting, done, failed
     }
 
+    /// A permission request that can be answered from the notch.
+    struct Approval: Equatable {
+        let id: String
+        let tool: String
+        let summary: String
+    }
+
     let id: String
     let kind: AgentKind
     var project: String
@@ -51,6 +58,7 @@ struct AgentSession: Identifiable, Equatable {
     var detail: String
     var started: Date
     var updated: Date
+    var approval: Approval?
 }
 
 /// Tracks Claude Code and Codex sessions through their lifecycle hooks.
@@ -96,7 +104,9 @@ final class AgentService: ObservableObject {
             id: sessionID, kind: kind, project: URL(fileURLWithPath: cwd).lastPathComponent,
             cwd: cwd, status: .idle, detail: L("Started"), started: now, updated: now)
         let previous = session.status
+        let hadApproval = session.approval != nil
         session.updated = now
+        if event != "PermissionRequest" && event != "Notification" { session.approval = nil }
 
         switch event {
         case "SessionEnd":
@@ -122,6 +132,11 @@ final class AgentService: ObservableObject {
             session.status = .waiting
             let tool = json["tool_name"] as? String ?? ""
             session.detail = tool.isEmpty ? L("Needs permission") : LF("Needs permission: %@", tool)
+            if let requestID = json["request_id"] as? String, AppSettings.shared.approvalsEnabled {
+                session.approval = AgentSession.Approval(id: requestID, tool: tool,
+                                                         summary: json["tool_summary"] as? String ?? "")
+                Self.post(requestID, ["type": "ack"])
+            }
         case "Stop":
             session.status = .done
             session.detail = L("Finished")
@@ -137,7 +152,8 @@ final class AgentService: ObservableObject {
         // Sessions that need attention first
         sessions.sort { rank($0) < rank($1) || (rank($0) == rank($1) && $0.updated > $1.updated) }
 
-        if previous != session.status, session.status == .waiting || session.status == .done || session.status == .failed {
+        let newApproval = session.approval != nil && !hadApproval
+        if newApproval || (previous != session.status && (session.status == .waiting || session.status == .done || session.status == .failed)) {
             onAttention?(session)
         }
     }
@@ -162,6 +178,22 @@ final class AgentService: ObservableObject {
             default: return age > 6 * 60 * 60
             }
         }
+    }
+
+    /// Answers a permission request: "allow", "deny", or "ask" (show the prompt in the terminal).
+    func decide(_ session: AgentSession, _ behavior: String) {
+        guard let approval = session.approval else { return }
+        Self.post(approval.id, ["type": "decision", "behavior": behavior])
+        if let index = sessions.firstIndex(where: { $0.id == session.id }) {
+            sessions[index].approval = nil
+            sessions[index].status = behavior == "deny" ? .idle : .working
+            sessions[index].detail = behavior == "allow" ? L("Allowed") : behavior == "deny" ? L("Denied") : L("Waiting for you")
+        }
+    }
+
+    private static func post(_ requestID: String, _ info: [String: String]) {
+        DistributedNotificationCenter.default().postNotificationName(
+            HookForwarder.decisionNotification, object: requestID, userInfo: info, deliverImmediately: true)
     }
 
     func dismiss(_ session: AgentSession) {
@@ -226,7 +258,8 @@ final class AgentService: ObservableObject {
 
         for event in kind.events {
             var groups = (hooks[event] as? [[String: Any]] ?? []).map(removingOurHooks).filter { !isEmptyGroup($0) }
-            var group: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": 5]]]
+            let timeout = event == "PermissionRequest" ? 60 : 5
+            var group: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": timeout]]]
             if ["PreToolUse", "PostToolUse", "PermissionRequest"].contains(event) { group["matcher"] = "*" }
             groups.append(group)
             hooks[event] = groups

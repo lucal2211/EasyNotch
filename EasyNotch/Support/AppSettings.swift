@@ -34,6 +34,19 @@ final class AppSettings: ObservableObject {
     // AI chat
     @Published var chatModel: String { didSet { save(chatModel, "chatModel") } }
 
+    // 0.2
+    @Published var toolsEnabled: Bool { didSet { save(toolsEnabled, "toolsEnabled") } }
+    @Published var smartEnabled: Bool { didSet { save(smartEnabled, "smartEnabled") } }
+    @Published var remindersEnabled: Bool { didSet { save(remindersEnabled, "remindersEnabled") } }
+    @Published var lyricsEnabled: Bool { didSet { save(lyricsEnabled, "lyricsEnabled") } }
+    @Published var lyricsInClosedNotch: Bool { didSet { save(lyricsInClosedNotch, "lyricsInClosedNotch") } }
+    @Published var liveHintsEnabled: Bool { didSet { save(liveHintsEnabled, "liveHintsEnabled") } }
+    @Published var approvalsEnabled: Bool { didSet { save(approvalsEnabled, "approvalsEnabled") } }
+    @Published var weatherCity: String { didSet { save(weatherCity, "weatherCity") } }
+    @Published var hotKey: HotKeyCombo { didSet { save(hotKey.rawValue, "hotKey") } }
+    @Published var homeAssistantURL: String { didSet { save(homeAssistantURL, "homeAssistantURL") } }
+    @Published var homeAssistantEntities: String { didSet { save(homeAssistantEntities, "homeAssistantEntities") } }
+
     private init() {
         func bool(_ key: String, _ fallback: Bool) -> Bool {
             UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
@@ -53,6 +66,19 @@ final class AppSettings: ObservableObject {
         clipboardLimit = UserDefaults.standard.object(forKey: "clipboardLimit") as? Int ?? 30
         panelStyle = PanelStyle(rawValue: UserDefaults.standard.string(forKey: "panelStyle") ?? "") ?? .glass
         chatModel = UserDefaults.standard.string(forKey: "chatModel") ?? "claude-sonnet-5-5"
+
+        let defaults = UserDefaults.standard
+        toolsEnabled = bool("toolsEnabled", true)
+        smartEnabled = bool("smartEnabled", true)
+        remindersEnabled = bool("remindersEnabled", true)
+        lyricsEnabled = bool("lyricsEnabled", true)
+        lyricsInClosedNotch = bool("lyricsInClosedNotch", false)
+        liveHintsEnabled = bool("liveHintsEnabled", true)
+        approvalsEnabled = bool("approvalsEnabled", true)
+        weatherCity = defaults.string(forKey: "weatherCity") ?? ""
+        hotKey = HotKeyCombo(rawValue: defaults.string(forKey: "hotKey") ?? "") ?? .controlOptionSpace
+        homeAssistantURL = defaults.string(forKey: "homeAssistantURL") ?? ""
+        homeAssistantEntities = defaults.string(forKey: "homeAssistantEntities") ?? ""
     }
 
     private func save(_ value: Any, _ key: String) {

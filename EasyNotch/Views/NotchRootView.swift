@@ -9,7 +9,7 @@ struct NotchRootView: View {
     @EnvironmentObject var actions: NotchActions
 
     var body: some View {
-        let size = viewModel.currentSize(nowPlaying: nowPlaying.showsInCollapsedNotch)
+        let size = viewModel.currentSize()
         let topRadius: CGFloat = viewModel.isExpanded ? 14 : 6
         let bottomRadius: CGFloat = viewModel.isExpanded ? 30 : (viewModel.activity?.isCard == true ? 24 : 12)
 
@@ -80,8 +80,8 @@ struct NotchRootView: View {
         } else if let activity = viewModel.activity {
             ActivityView(activity: activity)
                 .transition(.opacity)
-        } else if nowPlaying.showsInCollapsedNotch {
-            NowPlayingWings()
+        } else if let persistent = viewModel.persistent {
+            PersistentView(persistent: persistent)
                 .transition(.opacity)
         }
     }
@@ -100,18 +100,79 @@ struct NotchRootView: View {
     }
 }
 
-// MARK: - Collapsed: Now Playing
+// MARK: - Collapsed: persistent content
+
+struct PersistentView: View {
+    let persistent: PersistentActivity
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var timer: TimerService
+
+    var body: some View {
+        switch persistent {
+        case .nowPlaying(let lyric):
+            NowPlayingWings(lyric: lyric)
+        case .timer:
+            wings {
+                Image(systemName: timer.mode == .stopwatch ? "stopwatch.fill" : "timer")
+                    .foregroundStyle(.orange)
+            } right: {
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    Text(timer.display(at: context.date))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(timer.isPaused ? Color.notchSecondary : .orange)
+                }
+            }
+        case .recording:
+            wings {
+                Circle().fill(.red).frame(width: 8, height: 8)
+            } right: {
+                Image(systemName: "waveform").foregroundStyle(.red)
+                    .symbolEffect(.variableColor.iterative)
+            }
+        case .keepAwake:
+            wings {
+                Image(systemName: "cup.and.saucer.fill").foregroundStyle(.yellow)
+            } right: {
+                EmptyView()
+            }
+        }
+    }
+
+    private func wings<Left: View, Right: View>(@ViewBuilder left: () -> Left, @ViewBuilder right: () -> Right) -> some View {
+        HStack(spacing: 0) {
+            left().padding(.leading, 14)
+            Spacer(minLength: viewModel.notchSize.width)
+            right().padding(.trailing, 14)
+        }
+        .font(.system(size: 13, weight: .semibold))
+        .frame(height: viewModel.notchSize.height)
+    }
+}
 
 struct NowPlayingWings: View {
+    var lyric: String?
     @EnvironmentObject var viewModel: NotchViewModel
     @EnvironmentObject var nowPlaying: NowPlayingService
 
     var body: some View {
         let height = viewModel.notchSize.height
         HStack(spacing: 0) {
-            artwork
-                .frame(width: height - 10, height: height - 10)
-                .padding(.leading, 12)
+            HStack(spacing: 8) {
+                artwork
+                    .frame(width: height - 10, height: height - 10)
+                if let lyric, !lyric.isEmpty {
+                    Text(lyric)
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .id(lyric)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.leading, 12)
+            .animation(.easeOut(duration: 0.25), value: lyric)
             Spacer(minLength: viewModel.notchSize.width)
             EqualizerView(isPlaying: nowPlaying.track?.isPlaying ?? false,
                           color: nowPlaying.track?.accent.map { Color(nsColor: $0) } ?? .white)
@@ -144,6 +205,25 @@ struct ActivityView: View {
         case .notification(let notification):
             NotificationCardView(notification: notification)
                 .padding(.top, viewModel.notchSize.height)
+        case .approval(let session):
+            ApprovalCardView(session: session)
+                .padding(.top, viewModel.notchSize.height)
+        case .hint(let symbol, let text, let tint):
+            HStack(spacing: 0) {
+                Image(systemName: symbol)
+                    .foregroundStyle(tint.color)
+                    .frame(width: 96, alignment: .leading)
+                    .padding(.leading, 14)
+                Spacer(minLength: viewModel.notchSize.width)
+                Text(text)
+                    .foregroundStyle(tint.color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 96, alignment: .trailing)
+                    .padding(.trailing, 14)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .frame(height: viewModel.notchSize.height)
         default:
             wings
         }
@@ -182,7 +262,7 @@ struct ActivityView: View {
                 Circle().fill(Color(nsColor: session.kind.color)).frame(width: 8, height: 8)
                 Image(systemName: "sparkles")
             }
-        case .notification:
+        default:
             EmptyView()
         }
     }
@@ -203,8 +283,21 @@ struct ActivityView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(session.status.color)
                 .lineLimit(1)
-        case .notification:
+        default:
             EmptyView()
+        }
+    }
+}
+
+extension HintTint {
+    var color: Color {
+        switch self {
+        case .white: return .white
+        case .green: return .green
+        case .orange: return .orange
+        case .red: return .red
+        case .blue: return .blue
+        case .yellow: return .yellow
         }
     }
 }

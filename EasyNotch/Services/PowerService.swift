@@ -11,6 +11,9 @@ final class PowerService: ObservableObject {
 
     /// Called when a charger is plugged in or removed.
     var onPowerSourceChange: ((Int, Bool) -> Void)?
+    /// Called once when the battery drops to 20 % and to 10 % on battery power.
+    var onLowBattery: ((Int) -> Void)?
+    private var warnedLevels: Set<Int> = []
 
     private var runLoopSource: CFRunLoopSource?
 
@@ -48,6 +51,15 @@ final class PowerService: ObservableObject {
 
             if notify && changed {
                 onPowerSourceChange?(newLevel, newOnAC)
+            }
+            if newOnAC {
+                warnedLevels.removeAll()
+            } else if notify {
+                for threshold in [20, 10] where newLevel <= threshold && !warnedLevels.contains(threshold) {
+                    warnedLevels.formUnion([20, 10].filter { $0 >= threshold })
+                    onLowBattery?(newLevel)
+                    break
+                }
             }
             return
         }

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum NotchTab: String, CaseIterable, Identifiable {
-    case home, shelf, clipboard, agents, chat
+    case home, shelf, clipboard, tools, smart, agents, chat
 
     var id: String { rawValue }
 
@@ -11,6 +11,8 @@ enum NotchTab: String, CaseIterable, Identifiable {
         case .home: return "house.fill"
         case .shelf: return "tray.full.fill"
         case .clipboard: return "doc.on.clipboard.fill"
+        case .tools: return "square.grid.2x2.fill"
+        case .smart: return "lightswitch.on.fill"
         case .agents: return "sparkles"
         case .chat: return "bubble.left.and.text.bubble.right.fill"
         }
@@ -21,6 +23,8 @@ enum NotchTab: String, CaseIterable, Identifiable {
         case .home: return L("Home")
         case .shelf: return L("Shelf")
         case .clipboard: return L("Clipboard")
+        case .tools: return L("Tools")
+        case .smart: return L("Smart Home")
         case .agents: return L("Agents")
         case .chat: return L("Chat")
         }
@@ -35,12 +39,29 @@ enum LiveActivity: Equatable {
     case audioOutput(name: String, symbol: String)
     case notification(BannerNotification)
     case agent(AgentSession)
+    case approval(AgentSession)
+    /// Generic hint: microphone, camera, Focus, low battery, timer done, text copied …
+    case hint(symbol: String, text: String, tint: HintTint)
 
-    /// Transient activities only widen the notch; notifications grow it downwards.
+    /// Transient activities only widen the notch; cards grow it downwards.
     var isCard: Bool {
-        if case .notification = self { return true }
-        return false
+        switch self {
+        case .notification, .approval: return true
+        default: return false
+        }
     }
+}
+
+enum HintTint: Equatable {
+    case white, green, orange, red, blue, yellow
+}
+
+/// Content that stays in the closed notch while it lasts.
+enum PersistentActivity: Equatable {
+    case nowPlaying(lyric: String?)
+    case timer
+    case recording
+    case keepAwake
 }
 
 /// Shared state between the window controller and the SwiftUI views.
@@ -52,26 +73,39 @@ final class NotchViewModel: ObservableObject {
     /// Keeps the notch open while the user types (chat, notification reply).
     @Published var isPinned = false
     @Published var notchSize = CGSize(width: 190, height: 32)
+    @Published var persistent: PersistentActivity?
 
     private var activityWork: DispatchWorkItem?
 
-    static let expandedSize = CGSize(width: 620, height: 250)
-    static let windowSize = CGSize(width: 720, height: 340)
+    static let expandedSize = CGSize(width: 700, height: 262)
+    static let windowSize = CGSize(width: 800, height: 360)
     static let wingWidth: CGFloat = 76
 
     /// Size of the black notch shape right now.
-    func currentSize(nowPlaying: Bool) -> CGSize {
+    func currentSize() -> CGSize {
         if isExpanded { return Self.expandedSize }
         switch activity {
         case .notification?:
-            return CGSize(width: 440, height: notchSize.height + 86)
+            return CGSize(width: 460, height: notchSize.height + 92)
+        case .approval?:
+            return CGSize(width: 480, height: notchSize.height + 104)
+        case .hint?:
+            return CGSize(width: notchSize.width + 2 * 110, height: notchSize.height)
         case .some:
             return CGSize(width: notchSize.width + 2 * Self.wingWidth, height: notchSize.height)
         case nil:
-            if nowPlaying {
+            switch persistent {
+            case .nowPlaying(let lyric?) where !lyric.isEmpty:
+                return CGSize(width: notchSize.width + 2 * 150, height: notchSize.height)
+            case .nowPlaying:
                 return CGSize(width: notchSize.width + 2 * (notchSize.height + 10), height: notchSize.height)
+            case .timer:
+                return CGSize(width: notchSize.width + 2 * Self.wingWidth, height: notchSize.height)
+            case .recording, .keepAwake:
+                return CGSize(width: notchSize.width + 2 * (notchSize.height + 4), height: notchSize.height)
+            case nil:
+                return notchSize
             }
-            return notchSize
         }
     }
 
