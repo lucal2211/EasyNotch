@@ -174,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if viewModel.isExpanded {
             viewModel.isPinned = false
             viewModel.setExpanded(false)
+            panelController?.giveUpKeyFocus()
         } else {
             viewModel.isPinned = true
             viewModel.setExpanded(true)
@@ -255,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if value == "hide" {
                 self.viewModel.isPinned = false
                 self.viewModel.setExpanded(false)
+                self.panelController?.giveUpKeyFocus()
             } else {
                 if let tab = NotchTab(rawValue: value) { self.viewModel.tab = tab }
                 self.viewModel.isPinned = true

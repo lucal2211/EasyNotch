@@ -8,6 +8,12 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Clicks work right away, even when the panel isn't the key window
+/// (otherwise the first click only activates the window and is swallowed).
+final class NotchHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// Places the panel over the notch and decides when it expands, collapses
 /// and lets clicks pass through to the menu bar below.
 final class NotchPanelController {
@@ -35,7 +41,7 @@ final class NotchPanelController {
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
 
-        let hosting = NSHostingView(rootView: rootView)
+        let hosting = NotchHostingView(rootView: rootView)
         hosting.sizingOptions = []
         panel.contentView = hosting
 
@@ -113,9 +119,17 @@ final class NotchPanelController {
             if outsideSince == nil { outsideSince = Date() }
             if let since = outsideSince, Date().timeIntervalSince(since) > 0.3 {
                 viewModel.setExpanded(false)
-                if panel.isKeyWindow { panel.resignKey() }
+                giveUpKeyFocus()
             }
         }
+    }
+
+    /// Hands the keyboard back to the app the user works in. (Calling resignKey() directly
+    /// only posts the notification and leaves AppKit thinking the panel is still key.)
+    func giveUpKeyFocus() {
+        guard panel.isKeyWindow else { return }
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
     }
 
     /// Lets text fields in the notch receive keyboard input.
