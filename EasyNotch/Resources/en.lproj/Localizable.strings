@@ -1,2 +1,11 @@
 /* English is the development language: the keys in the code are the English texts,
    so no translations are needed here. This file marks English as a supported language. */
+"Close Window" = "Close Window";
+"Quit EasyNotch" = "Quit EasyNotch";
+"Edit" = "Edit";
+"Undo" = "Undo";
+"Redo" = "Redo";
+"Cut" = "Cut";
+"Copy" = "Copy";
+"Paste" = "Paste";
+"Select All" = "Select All";
