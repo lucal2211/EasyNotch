@@ -20,6 +20,16 @@ final class CalendarService: ObservableObject {
         let color: NSColor
     }
 
+    /// A calendar or reminder list the user can switch on or off in Settings.
+    struct Source: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let account: String
+        let color: NSColor
+    }
+
+    @Published private(set) var eventCalendars: [Source] = []
+    @Published private(set) var reminderLists: [Source] = []
     @Published private(set) var events: [Event] = []
     @Published private(set) var status = EKEventStore.authorizationStatus(for: .event)
     @Published private(set) var reminders: [Reminder] = []
@@ -27,6 +37,32 @@ final class CalendarService: ObservableObject {
 
     private let store = EKEventStore()
     private var timer: Timer?
+    private var settingsObserver: AnyCancellable?
+
+    init() {
+        // Reload as soon as a calendar is switched on or off in Settings
+        settingsObserver = AppSettings.shared.$hiddenCalendars
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.load(); self?.loadReminders() }
+            }
+    }
+
+    private func sources(for type: EKEntityType) -> [Source] {
+        store.calendars(for: type)
+            .map { Source(id: $0.calendarIdentifier, title: $0.title,
+                          account: $0.source?.title ?? "", color: $0.color ?? .systemBlue) }
+            .sorted { ($0.account, $0.title) < ($1.account, $1.title) }
+    }
+
+    /// Calendars of the given type that are switched on; nil when none are hidden (means all).
+    private func enabledCalendars(for type: EKEntityType) -> [EKCalendar]? {
+        let hidden = AppSettings.shared.hiddenCalendars
+        let all = store.calendars(for: type)
+        guard all.contains(where: { hidden.contains($0.calendarIdentifier) }) else { return nil }
+        return all.filter { !hidden.contains($0.calendarIdentifier) }
+    }
 
     func start() {
         status = EKEventStore.authorizationStatus(for: .event)
@@ -64,7 +100,10 @@ final class CalendarService: ObservableObject {
 
     func loadReminders() {
         guard reminderStatus == .fullAccess else { return }
-        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        reminderLists = sources(for: .reminder)
+        let lists = enabledCalendars(for: .reminder)
+        if lists?.isEmpty == true { reminders = []; return }
+        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: lists)
         store.fetchReminders(matching: predicate) { [weak self] result in
             let items = (result ?? [])
                 .sorted { lhs, rhs in
@@ -103,9 +142,12 @@ final class CalendarService: ObservableObject {
 
     func load() {
         guard status == .fullAccess else { return }
+        eventCalendars = sources(for: .event)
+        let calendars = enabledCalendars(for: .event)
+        if calendars?.isEmpty == true { events = []; return }
         let now = Date()
         let end = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: now)) ?? now
-        let predicate = store.predicateForEvents(withStart: now, end: end, calendars: nil)
+        let predicate = store.predicateForEvents(withStart: now, end: end, calendars: calendars)
         events = store.events(matching: predicate)
             .filter { $0.endDate > now }
             .sorted { $0.startDate < $1.startDate }

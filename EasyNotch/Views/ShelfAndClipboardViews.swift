@@ -168,8 +168,9 @@ struct ClipboardView: View {
         HStack(spacing: 10) {
             thumbnail(item)
                 .frame(width: 26, height: 26)
+                .clipped()
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.preview).font(.system(size: 12)).lineLimit(1)
+                Text(item.preview).font(.system(size: 12)).lineLimit(1).truncationMode(.tail)
                 Text([item.sourceApp, item.date.formatted(date: .omitted, time: .shortened)]
                         .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 10)).foregroundStyle(Color.notchTertiary)
@@ -202,10 +203,13 @@ struct ClipboardView: View {
         case .text:
             Image(systemName: "text.alignleft").foregroundStyle(Color.notchSecondary)
         case .image(let image):
+            // Size before clipping: an aspect-filled image otherwise spills over the row text
             Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .frame(width: 26, height: 26)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         case .files(let urls):
             Image(nsImage: NSWorkspace.shared.icon(forFile: urls.first?.path ?? "")).resizable()
+                .aspectRatio(contentMode: .fit)
         }
     }
 }

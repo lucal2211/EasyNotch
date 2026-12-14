@@ -43,29 +43,22 @@ struct NotchRootView: View {
     @ViewBuilder
     private func background(topRadius: CGFloat, bottomRadius: CGFloat) -> some View {
         let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
-        if viewModel.isExpanded && settings.panelStyle == .glass {
+        // Liquid Glass covers the whole open panel, top bar included, and the card-sized live
+        // activities (notifications, approvals). The small wings next to the closed notch stay
+        // black so they blend into the hardware.
+        let isCard = viewModel.activity?.isCard == true
+        if settings.panelStyle == .glass && (viewModel.isExpanded || isCard) {
             ZStack(alignment: .top) {
-                shape.fill(Color.black.opacity(0.25))
-                    .glassEffect(.regular.tint(.black.opacity(0.45)), in: shape)
+                Color.clear
+                    .glassEffect(.regular.tint(.black.opacity(0.18)), in: shape)
                 // While music plays, the panel picks up a glow from the album cover
-                if let accent = nowPlaying.track?.accent, nowPlaying.track?.isPlaying == true {
+                if viewModel.isExpanded, let accent = nowPlaying.track?.accent, nowPlaying.track?.isPlaying == true {
                     RadialGradient(colors: [Color(nsColor: accent).opacity(0.35), .clear],
                                    center: .bottomLeading, startRadius: 10, endRadius: 420)
                         .clipShape(shape)
                         .allowsHitTesting(false)
                         .animation(.easeInOut(duration: 0.8), value: accent)
                 }
-                // Keep the strip at the camera black so it blends into the real notch
-                VStack(spacing: 0) {
-                    LinearGradient(stops: [.init(color: .black, location: 0),
-                                           .init(color: .black, location: 0.75),
-                                           .init(color: .black.opacity(0), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: viewModel.notchSize.height + 12)
-                    Spacer(minLength: 0)
-                }
-                .mask(shape)
-
             }
         } else {
             shape.fill(Color.black)

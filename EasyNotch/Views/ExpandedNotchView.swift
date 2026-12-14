@@ -70,7 +70,7 @@ struct ExpandedNotchView: View {
                             .foregroundStyle(viewModel.tab == tab ? Color.white : Color.white.opacity(0.5))
                             .background {
                                 if viewModel.tab == tab {
-                                    Capsule().fill(Color.white.opacity(0.14))
+                                    Capsule().fill(Color.white.opacity(settings.panelStyle == .glass ? 0.2 : 0.14))
                                 }
                             }
                             .contentShape(Rectangle())
@@ -79,7 +79,9 @@ struct ExpandedNotchView: View {
                     .accessibilityLabel(tab.title)
                 }
             }
-            .padding(.leading, 20)
+            .padding(3)
+            .barGlass(settings.panelStyle)
+            .padding(.leading, 14)
 
             Spacer(minLength: viewModel.notchSize.width + 20)
 
@@ -99,9 +101,13 @@ struct ExpandedNotchView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("Settings…"))
             }
-            .padding(.trailing, 22)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .barGlass(settings.panelStyle)
+            .padding(.trailing, 14)
         }
         .frame(height: max(viewModel.notchSize.height, 30))
+        .padding(.top, 2)
     }
 
     private var batterySymbol: String {

@@ -88,6 +88,7 @@ private struct GeneralSettings: View {
 
 private struct FeatureSettings: View {
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var calendar: CalendarService
 
     var body: some View {
         Form {
@@ -102,6 +103,12 @@ private struct FeatureSettings: View {
                 Toggle(L("Battery and charging"), isOn: $settings.batteryEnabled)
                 Toggle(L("Volume and brightness display"), isOn: $settings.hudEnabled)
                 Toggle(L("Hints for microphone, camera and Focus"), isOn: $settings.liveHintsEnabled)
+            }
+            if settings.calendarEnabled && !calendar.eventCalendars.isEmpty {
+                CalendarPicker(title: L("Calendars"), sources: calendar.eventCalendars)
+            }
+            if settings.remindersEnabled && !calendar.reminderLists.isEmpty {
+                CalendarPicker(title: L("Reminder lists"), sources: calendar.reminderLists)
             }
             Section(L("Tabs")) {
                 Toggle(L("File shelf"), isOn: $settings.shelfEnabled)
@@ -291,5 +298,50 @@ private struct SmartHomeSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// One toggle per calendar, grouped by account (iCloud, Google, subscriptions …).
+private struct CalendarPicker: View {
+    let title: String
+    let sources: [CalendarService.Source]
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        let accounts = Dictionary(grouping: sources, by: \.account)
+        Section {
+            ForEach(accounts.keys.sorted(), id: \.self) { account in
+                if !account.isEmpty {
+                    Text(account).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                ForEach(accounts[account] ?? []) { source in
+                    Toggle(isOn: binding(for: source.id)) {
+                        HStack(spacing: 8) {
+                            Circle().fill(Color(nsColor: source.color)).frame(width: 10, height: 10)
+                            Text(source.title)
+                        }
+                    }
+                }
+            }
+        } header: {
+            HStack {
+                Text(title)
+                Spacer()
+                Button(L("All")) { setAll(true) }.buttonStyle(.link).font(.caption)
+                Button(L("None")) { setAll(false) }.buttonStyle(.link).font(.caption)
+            }
+        }
+    }
+
+    private func binding(for id: String) -> Binding<Bool> {
+        Binding(get: { !settings.hiddenCalendars.contains(id) },
+                set: { on in
+                    if on { settings.hiddenCalendars.remove(id) } else { settings.hiddenCalendars.insert(id) }
+                })
+    }
+
+    private func setAll(_ on: Bool) {
+        let ids = Set(sources.map(\.id))
+        if on { settings.hiddenCalendars.subtract(ids) } else { settings.hiddenCalendars.formUnion(ids) }
     }
 }

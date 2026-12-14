@@ -46,6 +46,8 @@ final class AppSettings: ObservableObject {
     @Published var hotKey: HotKeyCombo { didSet { save(hotKey.rawValue, "hotKey") } }
     @Published var homeAssistantURL: String { didSet { save(homeAssistantURL, "homeAssistantURL") } }
     @Published var homeAssistantEntities: String { didSet { save(homeAssistantEntities, "homeAssistantEntities") } }
+    /// Calendars and reminder lists the user switched off. Stored as exclusions so new calendars show up by default.
+    @Published var hiddenCalendars: Set<String> { didSet { save(Array(hiddenCalendars), "hiddenCalendars") } }
 
     private init() {
         func bool(_ key: String, _ fallback: Bool) -> Bool {
@@ -79,6 +81,7 @@ final class AppSettings: ObservableObject {
         hotKey = HotKeyCombo(rawValue: defaults.string(forKey: "hotKey") ?? "") ?? .controlOptionSpace
         homeAssistantURL = defaults.string(forKey: "homeAssistantURL") ?? ""
         homeAssistantEntities = defaults.string(forKey: "homeAssistantEntities") ?? ""
+        hiddenCalendars = Set(defaults.stringArray(forKey: "hiddenCalendars") ?? [])
     }
 
     private func save(_ value: Any, _ key: String) {

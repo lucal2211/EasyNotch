@@ -18,6 +18,16 @@ extension View {
         }
     }
 
+    /// Liquid Glass capsule behind a group in the top bar (tabs, battery and settings).
+    @ViewBuilder
+    func barGlass(_ style: PanelStyle) -> some View {
+        if style == .glass {
+            self.glassEffect(.regular, in: Capsule())
+        } else {
+            self
+        }
+    }
+
     /// Round icon button styling.
     @ViewBuilder
     func notchIconButton(_ style: PanelStyle) -> some View {
