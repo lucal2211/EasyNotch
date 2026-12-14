@@ -59,34 +59,48 @@ struct ExpandedNotchView: View {
         }
     }
 
-    /// The row next to the camera: tabs on the left, status on the right.
-    private var header: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 3) {
-                ForEach(tabs) { tab in
-                    Button {
-                        viewModel.tab = tab
-                    } label: {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 12, weight: .semibold))
-                            .frame(width: 29, height: 24)
-                            .foregroundStyle(viewModel.tab == tab ? Color.white : Color.white.opacity(0.5))
-                            .background {
-                                if viewModel.tab == tab {
-                                    Capsule().fill(Color.white.opacity(settings.panelStyle == .glass ? 0.2 : 0.14))
-                                }
+    private func tabGroup(_ group: [NotchTab]) -> some View {
+        HStack(spacing: 3) {
+            ForEach(group) { tab in
+                Button {
+                    viewModel.tab = tab
+                } label: {
+                    Image(systemName: tab.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 29, height: 24)
+                        .foregroundStyle(viewModel.tab == tab ? Color.white : Color.white.opacity(0.5))
+                        .background {
+                            if viewModel.tab == tab {
+                                Capsule().fill(Color.white.opacity(settings.panelStyle == .glass ? 0.2 : 0.14))
                             }
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tab.title)
+                        }
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .help(tab.title)
             }
-            .padding(3)
-            .barGlass(settings.panelStyle)
-            .padding(.leading, 14)
+        }
+        .padding(3)
+        .barGlass(settings.panelStyle)
+    }
+
+    /// The row next to the camera: tabs on both sides, status on the right.
+    private var header: some View {
+        // The camera sits in the middle of this row. Up to five tabs go left of it, the rest
+        // right of it next to the status, so no tab ends up hidden behind the notch.
+        let left = Array(tabs.prefix(5))
+        let right = Array(tabs.dropFirst(5))
+        return HStack(spacing: 0) {
+            tabGroup(left)
+                .padding(.leading, 14)
 
             Spacer(minLength: viewModel.notchSize.width + 20)
+
+            if !right.isEmpty {
+                tabGroup(right)
+                    .padding(.trailing, 8)
+            }
 
             HStack(spacing: 10) {
                 if settings.batteryEnabled && power.hasBattery {
