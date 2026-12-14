@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum NotchTab: String, CaseIterable, Identifiable {
-    case home, shelf, clipboard, tools, smart, agents, chat
+    case home, shelf, clipboard, tools, smart, plugins, agents, chat
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum NotchTab: String, CaseIterable, Identifiable {
         case .clipboard: return "doc.on.clipboard.fill"
         case .tools: return "square.grid.2x2.fill"
         case .smart: return "lightswitch.on.fill"
+        case .plugins: return "puzzlepiece.extension.fill"
         case .agents: return "sparkles"
         case .chat: return "bubble.left.and.text.bubble.right.fill"
         }
@@ -25,6 +26,7 @@ enum NotchTab: String, CaseIterable, Identifiable {
         case .clipboard: return L("Clipboard")
         case .tools: return L("Tools")
         case .smart: return L("Smart Home")
+        case .plugins: return L("Plugins")
         case .agents: return L("Agents")
         case .chat: return L("Chat")
         }
@@ -62,6 +64,14 @@ enum PersistentActivity: Equatable {
     case timer
     case recording
     case keepAwake
+    case focus
+    case nextEvent(CalendarService.Event)
+    case screenRecording
+    case captions
+    case download(DownloadMonitor.Download)
+
+    /// Grows the notch downwards like a card instead of widening it.
+    var isCard: Bool { self == .captions }
 }
 
 /// Shared state between the window controller and the SwiftUI views.
@@ -101,8 +111,12 @@ final class NotchViewModel: ObservableObject {
                 return CGSize(width: notchSize.width + 2 * 150, height: notchSize.height)
             case .nowPlaying:
                 return CGSize(width: notchSize.width + 2 * (notchSize.height + 10), height: notchSize.height)
-            case .timer:
+            case .timer, .focus, .screenRecording, .download:
                 return CGSize(width: notchSize.width + 2 * Self.wingWidth, height: notchSize.height)
+            case .nextEvent:
+                return CGSize(width: notchSize.width + 2 * 150, height: notchSize.height)
+            case .captions:
+                return CGSize(width: 640, height: notchSize.height + 58)
             case .recording, .keepAwake:
                 return CGSize(width: notchSize.width + 2 * (notchSize.height + 4), height: notchSize.height)
             case nil:

@@ -46,6 +46,23 @@ final class AppSettings: ObservableObject {
     @Published var hotKey: HotKeyCombo { didSet { save(hotKey.rawValue, "hotKey") } }
     @Published var homeAssistantURL: String { didSet { save(homeAssistantURL, "homeAssistantURL") } }
     @Published var homeAssistantEntities: String { didSet { save(homeAssistantEntities, "homeAssistantEntities") } }
+    // 0.3
+    @Published var focusWorkMinutes: Int { didSet { save(focusWorkMinutes, "focusWorkMinutes") } }
+    @Published var focusShortBreakMinutes: Int { didSet { save(focusShortBreakMinutes, "focusShortBreakMinutes") } }
+    @Published var focusLongBreakMinutes: Int { didSet { save(focusLongBreakMinutes, "focusLongBreakMinutes") } }
+    @Published var focusSessionsBeforeLongBreak: Int { didSet { save(focusSessionsBeforeLongBreak, "focusSessionsBeforeLongBreak") } }
+    @Published var focusAutoContinue: Bool { didSet { save(focusAutoContinue, "focusAutoContinue") } }
+    @Published var focusShortcutOn: String { didSet { save(focusShortcutOn, "focusShortcutOn") } }
+    @Published var focusShortcutOff: String { didSet { save(focusShortcutOff, "focusShortcutOff") } }
+    @Published var nextEventInNotch: Bool { didSet { save(nextEventInNotch, "nextEventInNotch") } }
+    @Published var nextEventLeadMinutes: Int { didSet { save(nextEventLeadMinutes, "nextEventLeadMinutes") } }
+    @Published var clipboardSkipSecrets: Bool { didSet { save(clipboardSkipSecrets, "clipboardSkipSecrets") } }
+    @Published var downloadsEnabled: Bool { didSet { save(downloadsEnabled, "downloadsEnabled") } }
+    @Published var screenRecordMicrophone: Bool { didSet { save(screenRecordMicrophone, "screenRecordMicrophone") } }
+    @Published var transcriptionLanguage: String { didSet { save(transcriptionLanguage, "transcriptionLanguage") } }
+    @Published var captionsInNotch: Bool { didSet { save(captionsInNotch, "captionsInNotch") } }
+    @Published var pluginsEnabled: Bool { didSet { save(pluginsEnabled, "pluginsEnabled") } }
+
     /// Calendars and reminder lists the user switched off. Stored as exclusions so new calendars show up by default.
     @Published var hiddenCalendars: Set<String> { didSet { save(Array(hiddenCalendars), "hiddenCalendars") } }
 
@@ -82,6 +99,23 @@ final class AppSettings: ObservableObject {
         homeAssistantURL = defaults.string(forKey: "homeAssistantURL") ?? ""
         homeAssistantEntities = defaults.string(forKey: "homeAssistantEntities") ?? ""
         hiddenCalendars = Set(defaults.stringArray(forKey: "hiddenCalendars") ?? [])
+
+        func int(_ key: String, _ fallback: Int) -> Int { defaults.object(forKey: key) as? Int ?? fallback }
+        focusWorkMinutes = int("focusWorkMinutes", 25)
+        focusShortBreakMinutes = int("focusShortBreakMinutes", 5)
+        focusLongBreakMinutes = int("focusLongBreakMinutes", 15)
+        focusSessionsBeforeLongBreak = int("focusSessionsBeforeLongBreak", 4)
+        focusAutoContinue = bool("focusAutoContinue", true)
+        focusShortcutOn = defaults.string(forKey: "focusShortcutOn") ?? ""
+        focusShortcutOff = defaults.string(forKey: "focusShortcutOff") ?? ""
+        nextEventInNotch = bool("nextEventInNotch", true)
+        nextEventLeadMinutes = int("nextEventLeadMinutes", 10)
+        clipboardSkipSecrets = bool("clipboardSkipSecrets", true)
+        downloadsEnabled = bool("downloadsEnabled", true)
+        screenRecordMicrophone = bool("screenRecordMicrophone", false)
+        transcriptionLanguage = defaults.string(forKey: "transcriptionLanguage") ?? ""
+        captionsInNotch = bool("captionsInNotch", true)
+        pluginsEnabled = bool("pluginsEnabled", true)
     }
 
     private func save(_ value: Any, _ key: String) {

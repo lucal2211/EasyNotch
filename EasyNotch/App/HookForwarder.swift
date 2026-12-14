@@ -19,7 +19,7 @@ enum HookForwarder {
         if let summary = summary(of: json["tool_input"]) { slim["tool_summary"] = summary }
 
         // Permission requests wait for an answer from the notch
-        let isPermission = json["hook_event_name"] as? String == "PermissionRequest" && agent == "claude"
+        let isPermission = json["hook_event_name"] as? String == "PermissionRequest"
         let requestID = UUID().uuidString
         if isPermission { slim["request_id"] = requestID }
 

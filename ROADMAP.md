@@ -1,6 +1,6 @@
 # Roadmap
 
-EasyNotch 0.2. Checked items are merged on `main`.
+Checked items are merged on `main`.
 
 ## Fixes
 - [x] Liquid Glass looked flat when the notch opened on hover (window not active)
@@ -39,7 +39,20 @@ EasyNotch 0.2. Checked items are merged on `main`.
 - Call buttons and notification actions (need real banners)
 - Codex hooks format
 
+## 0.3
+- [x] Pomodoro focus timer with Shortcuts for Focus modes (`FocusService`)
+- [x] Next event in the closed notch
+- [x] Notes, sent to Apple Notes (`NotesStore`)
+- [x] Color picker (`ColorPickerService`)
+- [x] Clipboard skips passwords, tokens and API keys (`SecretDetector`)
+- [x] Per-app volume (`AppVolumeService`, `ProcessTap`)
+- [x] Screen recording (`ScreenRecorder`)
+- [x] Download progress (`DownloadMonitor`)
+- [x] Live captions and lecture recording with summary (`TranscriptionService`)
+- [x] Agent approvals for Codex
+- [x] Script plugins (`PluginService`)
+- [x] Local builds only: game server status and control (`GameServerService`, `PERSONAL` flag)
+
 ## Ideas for later
-- Per-app volume (Core Audio process taps)
-- Live captions for system audio
-- Agent approvals for Codex
+- Translate live captions
+- AirDrop drop zone when dragging files onto the closed notch

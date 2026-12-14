@@ -6,12 +6,18 @@ struct SmartView: View {
     @EnvironmentObject var widgets: CustomWidgetService
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var actions: NotchActions
+    #if PERSONAL
+    @EnvironmentObject var gameServers: GameServerService
+    private var hasServers: Bool { !gameServers.servers.isEmpty }
+    #else
+    private var hasServers: Bool { false }
+    #endif
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 200), spacing: 8)]
 
     var body: some View {
         Group {
-            if !homeAssistant.isConfigured && widgets.widgets.isEmpty {
+            if !homeAssistant.isConfigured && widgets.widgets.isEmpty && !hasServers {
                 VStack(spacing: 8) {
                     Image(systemName: "house.fill").font(.system(size: 24))
                     Text(L("Connect Home Assistant or add your own widgets in Settings → Smart Home."))
@@ -34,7 +40,17 @@ struct SmartView: View {
                         ForEach(widgets.widgets) { widget in
                             WidgetTile(widget: widget)
                         }
+                        #if PERSONAL
+                        ForEach(gameServers.servers) { server in
+                            ServerTile(server: server)
+                        }
+                        #endif
                     }
+                    #if PERSONAL
+                    if let message = gameServers.message {
+                        Text(message).font(.system(size: 10)).foregroundStyle(Color.notchSecondary)
+                    }
+                    #endif
                     if let error = homeAssistant.error {
                         Text(error).font(.system(size: 10)).foregroundStyle(.orange)
                     }
@@ -44,6 +60,9 @@ struct SmartView: View {
         .onAppear {
             homeAssistant.start()
             widgets.start()
+            #if PERSONAL
+            gameServers.refreshAll()
+            #endif
         }
         .onDisappear {
             homeAssistant.stop()

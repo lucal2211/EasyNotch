@@ -4,11 +4,14 @@ import AVFoundation
 /// Timer, keep awake, system stats, audio output, text capture, dictation and mirror.
 struct ToolsView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case timer, system, audio, capture, mirror
+        case timer, focus, notes, system, audio, capture, record, mirror
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .timer: return "timer"
+            case .focus: return "brain.head.profile"
+            case .notes: return "note.text"
+            case .record: return "record.circle"
             case .system: return "cpu"
             case .audio: return "hifispeaker.2.fill"
             case .capture: return "text.viewfinder"
@@ -18,20 +21,24 @@ struct ToolsView: View {
         var title: String {
             switch self {
             case .timer: return L("Timer")
+            case .focus: return L("Focus")
+            case .notes: return L("Notes")
+            case .record: return L("Record")
             case .system: return L("System")
             case .audio: return L("Audio")
-            case .capture: return L("Text & dictation")
+            case .capture: return L("Text & color")
             case .mirror: return L("Mirror")
             }
         }
     }
 
-    @State private var section: Section = .timer
+    @AppStorage("toolsSection") private var section: Section = .timer
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(spacing: 4) {
+            ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 2) {
                 ForEach(Section.allCases) { item in
                     Button { section = item } label: {
                         HStack(spacing: 8) {
@@ -40,7 +47,7 @@ struct ToolsView: View {
                             Spacer(minLength: 0)
                         }
                         .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .padding(.horizontal, 10).padding(.vertical, 4.5)
                         .background(RoundedRectangle(cornerRadius: 9)
                             .fill(Color.white.opacity(section == item ? 0.14 : 0)))
                         .foregroundStyle(section == item ? Color.white : Color.white.opacity(0.65))
@@ -48,13 +55,16 @@ struct ToolsView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer(minLength: 0)
+            }
             }
             .frame(width: 150)
 
             Group {
                 switch section {
                 case .timer: TimerPanel()
+                case .focus: FocusPanel()
+                case .notes: NotesPanel()
+                case .record: RecordPanel()
                 case .system: SystemPanel()
                 case .audio: AudioPanel()
                 case .capture: CapturePanel()
@@ -180,6 +190,13 @@ private struct AudioPanel: View {
     @State private var volume = Double(Volume.level)
 
     var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            outputs.frame(maxWidth: .infinity)
+            AppVolumeList().frame(width: 190)
+        }
+    }
+
+    private var outputs: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "speaker.fill").foregroundStyle(Color.notchSecondary)
@@ -249,8 +266,10 @@ private struct CapturePanel: View {
                 }
                 .buttonStyle(.glass).controlSize(.small)
                 if let captured {
-                    Text(captured).font(.system(size: 10)).foregroundStyle(Color.notchTertiary).lineLimit(3)
+                    Text(captured).font(.system(size: 10)).foregroundStyle(Color.notchTertiary).lineLimit(2)
                 }
+                Divider().opacity(0.3)
+                ColorPickerRow()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

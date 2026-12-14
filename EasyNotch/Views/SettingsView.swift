@@ -89,6 +89,7 @@ private struct GeneralSettings: View {
 private struct FeatureSettings: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var calendar: CalendarService
+    @EnvironmentObject var plugins: PluginService
 
     var body: some View {
         Form {
@@ -100,6 +101,14 @@ private struct FeatureSettings: View {
                 }
                 Toggle(L("Calendar"), isOn: $settings.calendarEnabled)
                 Toggle(L("Reminders"), isOn: $settings.remindersEnabled)
+                if settings.calendarEnabled {
+                    Toggle(L("Next event in the closed notch"), isOn: $settings.nextEventInNotch)
+                    if settings.nextEventInNotch {
+                        Stepper(LF("Show %d minutes before", settings.nextEventLeadMinutes),
+                                value: $settings.nextEventLeadMinutes, in: 1...60)
+                    }
+                }
+                Toggle(L("Download progress"), isOn: $settings.downloadsEnabled)
                 Toggle(L("Battery and charging"), isOn: $settings.batteryEnabled)
                 Toggle(L("Volume and brightness display"), isOn: $settings.hudEnabled)
                 Toggle(L("Hints for microphone, camera and Focus"), isOn: $settings.liveHintsEnabled)
@@ -115,11 +124,49 @@ private struct FeatureSettings: View {
                 Toggle(L("Clipboard history"), isOn: $settings.clipboardEnabled)
                 if settings.clipboardEnabled {
                     Stepper(LF("Keep %d items", settings.clipboardLimit), value: $settings.clipboardLimit, in: 10...200, step: 10)
+                    Toggle(L("Skip passwords and API keys"), isOn: $settings.clipboardSkipSecrets)
                 }
                 Toggle(L("Tools (timer, keep awake, system, audio, text, mirror)"), isOn: $settings.toolsEnabled)
                 Toggle(L("Smart Home and widgets"), isOn: $settings.smartEnabled)
                 Toggle(L("Coding agents"), isOn: $settings.agentsEnabled)
                 Toggle(L("AI chat"), isOn: $settings.chatEnabled)
+                Toggle(L("Plugins"), isOn: $settings.pluginsEnabled)
+                if settings.pluginsEnabled {
+                    HStack {
+                        Text(L("Scripts in the Plugins folder become cards in their own tab."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L("Open Folder")) { NSWorkspace.shared.open(PluginService.folder) }
+                        Button(L("Add Example")) { plugins.createExample() }
+                    }
+                }
+            }
+            Section(L("Focus")) {
+                Stepper(LF("Focus: %d min", settings.focusWorkMinutes), value: $settings.focusWorkMinutes, in: 5...120, step: 5)
+                Stepper(LF("Short break: %d min", settings.focusShortBreakMinutes), value: $settings.focusShortBreakMinutes, in: 1...30)
+                Stepper(LF("Long break: %d min", settings.focusLongBreakMinutes), value: $settings.focusLongBreakMinutes, in: 5...60, step: 5)
+                Stepper(LF("Long break after %d focus blocks", settings.focusSessionsBeforeLongBreak),
+                        value: $settings.focusSessionsBeforeLongBreak, in: 2...8)
+                Toggle(L("Start the next block automatically"), isOn: $settings.focusAutoContinue)
+                TextField(L("Shortcut when focus starts"), text: $settings.focusShortcutOn, prompt: Text(L("Name of a shortcut")))
+                TextField(L("Shortcut when focus ends"), text: $settings.focusShortcutOff, prompt: Text(L("Name of a shortcut")))
+                Text(L("Optional: Shortcuts to run, e.g. one that turns on a Focus mode with “Set Focus”."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L("Captions and lectures")) {
+                Picker(L("Language"), selection: $settings.transcriptionLanguage) {
+                    Text(L("System")).tag("")
+                    Text("Deutsch").tag("de-DE")
+                    Text("English (US)").tag("en-US")
+                    Text("English (UK)").tag("en-GB")
+                }
+                Toggle(L("Show captions below the notch"), isOn: $settings.captionsInNotch)
+                HStack {
+                    Text(L("Lectures are saved with transcript in Documents → EasyNotch Recordings."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Open Folder")) { NSWorkspace.shared.open(TranscriptionService.folder) }
+                }
             }
             Section {
                 Toggle(L("Notifications in the notch (experimental)"), isOn: $settings.notificationsEnabled)
@@ -158,7 +205,7 @@ private struct AISettings: View {
                         }
                     }
                 }
-                Toggle(L("Answer Claude Code permission requests in the notch"), isOn: $settings.approvalsEnabled)
+                Toggle(L("Answer permission requests in the notch"), isOn: $settings.approvalsEnabled)
                 Text(L("Adds hooks to the agent's settings (a backup is written first). Codex asks you once to trust the new hooks: run /hooks in Codex or allow them in the Codex app."))
                     .font(.caption).foregroundStyle(.secondary)
                 if !Bundle.main.bundlePath.hasPrefix("/Applications") {
@@ -266,6 +313,10 @@ private struct SmartHomeSettings: View {
                     }
                 }
             }
+
+            #if PERSONAL
+            GameServerSettings()
+            #endif
 
             Section(L("Custom widgets")) {
                 ForEach($widgets.widgets) { $widget in

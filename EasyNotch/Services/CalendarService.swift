@@ -11,6 +11,7 @@ final class CalendarService: ObservableObject {
         let end: Date
         let isAllDay: Bool
         let color: NSColor
+        var location: String? = nil
     }
 
     struct Reminder: Identifiable, Equatable {
@@ -158,8 +159,17 @@ final class CalendarService: ObservableObject {
                       start: event.startDate,
                       end: event.endDate,
                       isAllDay: event.isAllDay,
-                      color: event.calendar.color ?? .systemBlue)
+                      color: event.calendar.color ?? .systemBlue,
+                      location: event.location?.components(separatedBy: .newlines).first)
             }
+    }
+
+    /// The next timed event that starts within `minutes` (or started less than a minute ago).
+    func upcoming(within minutes: Int, at date: Date = Date()) -> Event? {
+        events.first { event in
+            !event.isAllDay && event.start.timeIntervalSince(date) <= Double(minutes) * 60
+                && event.start.timeIntervalSince(date) > -60
+        }
     }
 
     func openCalendar(at date: Date? = nil) {

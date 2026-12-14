@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Keys Xcode can't generate from INFOPLIST_KEY_ build settings; merged with the generated Info.plist -->
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>EasyNotch records what your Mac plays for live captions, lecture recordings and per-app volume.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>EasyNotch saves your notch notes to Apple Notes.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>EasyNotch shows the progress of your downloads in the notch.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>EasyNotch saves lecture recordings and transcripts in Documents.</string>
+</dict>
+</plist>

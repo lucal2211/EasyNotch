@@ -6,6 +6,7 @@ struct ExpandedNotchView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var power: PowerService
     @EnvironmentObject var actions: NotchActions
+    @EnvironmentObject var plugins: PluginService
 
     private var tabs: [NotchTab] {
         NotchTab.allCases.filter { tab in
@@ -15,6 +16,7 @@ struct ExpandedNotchView: View {
             case .clipboard: return settings.clipboardEnabled
             case .tools: return settings.toolsEnabled
             case .smart: return settings.smartEnabled
+            case .plugins: return settings.pluginsEnabled && !plugins.plugins.isEmpty
             case .agents: return settings.agentsEnabled
             case .chat: return settings.chatEnabled
             }
@@ -31,6 +33,7 @@ struct ExpandedNotchView: View {
                 case .clipboard: ClipboardView()
                 case .tools: ToolsView()
                 case .smart: SmartView()
+                case .plugins: PluginsView()
                 case .agents: AgentsView()
                 case .chat: ChatView()
                 }

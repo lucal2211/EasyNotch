@@ -13,17 +13,20 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Now Playing** | Cover, title, progress, shuffle, repeat and controls for Apple Music, Spotify, browsers and every other player, styled after Control Center with colours from the cover. While music plays, the closed notch shows the cover and an equalizer. |
 | **Lyrics** | Time-synced lyrics from [LRCLIB](https://lrclib.net), in the player and optionally in the closed notch. |
 | **File shelf** | Drag files onto the notch to park them, then drag them out, Quick Look, zip, move, copy or AirDrop them. |
-| **Clipboard history** | The last copied texts, images and files; click to copy again. Password managers' entries are skipped. |
+| **Clipboard history** | The last copied texts, images and files; click to copy again. Copies from password managers and anything that looks like a password, token or API key are skipped. |
 | **Volume & brightness** | Replaces the macOS HUD with a display in the notch. |
 | **Live hints** | Charger, AirPods, low battery, microphone and camera turning on, Focus mode. |
-| **Calendar, reminders & weather** | Your next events, open reminders to check off, today's weather (Open-Meteo). |
-| **Tools** | Timer and stopwatch (shown in the closed notch while running), keep the Mac awake, CPU / memory / disk / network, switch audio output, copy text from any screen area, on-device dictation, camera mirror. |
+| **Calendar, reminders & weather** | Your next events, open reminders to check off, today's weather (Open-Meteo). Choose which calendars and lists appear. Shortly before an event it shows up in the closed notch ("Lecture · in 8 min"). |
+| **Downloads** | Progress of downloads into ~/Downloads in the closed notch. |
+| **Tools** | Timer and stopwatch, Pomodoro focus timer (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
+| **Recording** | Screen recording (lands on the shelf), **live captions** for the microphone or anything the Mac plays, and **lecture recording** with transcript and an AI summary. Everything is transcribed on the Mac. |
+| **Plugins** | Executable scripts in the Plugins folder become cards in their own tab: text, values, progress bars, buttons and toggles from JSON output. |
 | **Smart Home** | Home Assistant lights, switches, blinds, scenes and camera snapshots, plus your own widgets from a shell command or a URL (server status, scripts …). |
 | **Notifications** *(experimental)* | WhatsApp, Messages, Telegram … in the notch, with reply and the banner's own buttons, e.g. accept or decline a call. |
-| **Coding agents** | Live status of Claude Code and Codex sessions, and **allow or deny Claude Code's permission requests right in the notch**. |
+| **Coding agents** | Live status of Claude Code and Codex sessions, and **allow or deny their permission requests right in the notch**. |
 | **Usage limits** | Codex 5-hour and weekly limits, Claude Code token usage. |
 | **AI chat** | Ask Claude straight from the notch (your own Anthropic API key). |
-| **Shortcut & command line** | Open the notch with a global shortcut (default ⌃⌥ Space). `EasyNotch --show <tab>`, `--hide` and `--timer <minutes>` work from Shortcuts or the terminal. |
+| **Shortcut & command line** | Open the notch with a global shortcut (default ⌃⌥ Space). `EasyNotch --show <tab>` (or `tools/<section>`), `--hide`, `--timer <minutes>` and `--focus [stop]` work from Shortcuts or the terminal. |
 | **English & German** | Follows the system language, switchable in Settings. |
 
 ## Installation
@@ -50,12 +53,19 @@ Right-click the notch or click the gear icon to open Settings.
 | Lyrics, weather | [LRCLIB](https://lrclib.net) and [Open-Meteo](https://open-meteo.com), both free and keyless. |
 | Smart Home | Home Assistant REST API with a long-lived token (keychain). |
 | Text capture, dictation | Vision text recognition and Speech framework, both on-device. |
+| Per-app volume | Core Audio process taps: the app's audio is muted at the source and played back at the chosen level through a private aggregate device. Apps at 100 % are left alone. |
+| Captions, lectures | `SpeechAnalyzer` on-device transcription; Mac audio through a process tap, microphone through `AVAudioEngine`. Lectures are saved as `.m4a` + `.txt` in *Documents → EasyNotch Recordings*; the summary uses your Anthropic API key. |
+| Screen recording | ScreenCaptureKit with `SCRecordingOutput` (HEVC, system audio, optional microphone) to *Movies → EasyNotch*. The notch itself isn't recorded. |
+| Downloads | Browsers publish a download's progress for its file (the same progress Finder shows); EasyNotch subscribes to ~/Downloads. |
+| Plugins | Scripts in `~/Library/Application Support/EasyNotch/Plugins`; the refresh interval can be part of the name (`weather.5m.sh`). See `PluginService.swift` for the JSON format. |
 
 ## Building
 
 Open `EasyNotch.xcodeproj` in Xcode 26 or later and press ⌘R. A build phase compiles the vendored media adapter with clang, no CMake needed.
 
 The app is only ad-hoc signed, so after every new build you have to remove and re-add it under Accessibility.
+
+`Scripts/install-dev.sh` builds with the `PERSONAL` flag, which adds integrations that are only meant for my own setup (game server status and control). Release builds don't include them.
 
 ## Limitations
 
@@ -65,7 +75,8 @@ The app is only ad-hoc signed, so after every new build you have to remove and r
 - Codex asks once to trust new hooks (`/hooks` in Codex, or in the Codex app settings).
 - Claude Code usage is a local token count, not the official limit percentage.
 - Focus mode is only shown if EasyNotch has Full Disk Access (macOS keeps the Focus state there).
-- Per-app volume is not supported yet.
+- Per-app volume, captions from Mac audio and lecture recordings from Mac audio need the *System Audio Recording* permission.
+- Live captions download Apple's speech model for the language once.
 
 ## License
 

@@ -33,7 +33,7 @@ enum AgentKind: String, CaseIterable {
             return ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification",
                     "PermissionRequest", "Stop", "SessionEnd"]
         case .codex:
-            return ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"]
+            return ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd"]
         }
     }
 }

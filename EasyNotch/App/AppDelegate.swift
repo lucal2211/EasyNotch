@@ -30,6 +30,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKey = HotKeyService()
     private let deviceActivity = DeviceActivityService()
     private let deviceActivityProxy = DeviceActivityProxy()
+    private let focus = FocusService()
+    private let notes = NotesStore()
+    private let colors = ColorPickerService()
+    private let appVolume = AppVolumeService()
+    private let recorder = ScreenRecorder()
+    private let downloads = DownloadMonitor()
+    private let transcription = TranscriptionService()
+    private let plugins = PluginService()
+    #if PERSONAL
+    private let gameServers = GameServerService()
+    #endif
     private var persistentTimer: Timer?
 
     private var panelController: NotchPanelController?
@@ -39,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installEditMenu()
-        let root = NotchRootView()
+        let base = NotchRootView()
             .environmentObject(viewModel)
             .environmentObject(settings)
             .environmentObject(actions)
@@ -61,6 +72,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(homeAssistant)
             .environmentObject(widgets)
             .environmentObject(deviceActivityProxy)
+            .environmentObject(focus)
+            .environmentObject(notes)
+            .environmentObject(colors)
+            .environmentObject(appVolume)
+            .environmentObject(recorder)
+            .environmentObject(downloads)
+            .environmentObject(transcription)
+            .environmentObject(plugins)
+        #if PERSONAL
+        let root = AnyView(base.environmentObject(gameServers))
+        #else
+        let root = AnyView(base)
+        #endif
 
         deviceActivityProxy.service = deviceActivity
 
@@ -84,6 +108,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         power.start()
         audioOutput.start()
+        #if PERSONAL
+        gameServers.onChange = { [weak self] server, online in
+            self?.viewModel.show(.hint(symbol: "server.rack", text: online ? "\(server.name) online" : "\(server.name) offline",
+                                       tint: online ? .green : .red), for: 5)
+        }
+        gameServers.start()
+        #endif
+        // Saved per-app volumes apply as soon as those apps play
+        if !appVolume.volumes.isEmpty { appVolume.start() }
         agents.start()
         weather.start()
 
@@ -134,6 +167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usage.start()
         }
         hotKey.register(settings.hotKey)
+        if settings.downloadsEnabled { downloads.start() } else { downloads.stop() }
+        if settings.pluginsEnabled { plugins.start() } else { plugins.stop() }
         if settings.liveHintsEnabled { deviceActivity.start() } else { deviceActivity.stop() }
         if settings.remindersEnabled && !remindersStarted {
             remindersStarted = true
@@ -153,10 +188,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// What the closed notch shows when no live activity is running.
     private func updatePersistent() {
         let new: PersistentActivity?
-        if dictation.isRecording {
+        if recorder.isRecording {
+            new = .screenRecording
+        } else if transcription.isRunning && settings.captionsInNotch {
+            new = .captions
+        } else if dictation.isRecording {
             new = .recording
         } else if timer.isActive {
             new = .timer
+        } else if focus.isActive {
+            new = .focus
+        } else if settings.downloadsEnabled, let download = downloads.current {
+            new = .download(download)
+        } else if settings.calendarEnabled && settings.nextEventInNotch,
+                  let event = calendar.upcoming(within: settings.nextEventLeadMinutes) {
+            new = .nextEvent(event)
         } else if nowPlaying.showsInCollapsedNotch {
             var line: String?
             if settings.lyricsEnabled && settings.lyricsInClosedNotch, let track = nowPlaying.track, track.isPlaying {
@@ -220,6 +266,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             }
         }
+        focus.onPhaseFinished = { [weak self] _, next in
+            guard let self else { return }
+            let minutes: Int
+            switch next {
+            case .work: minutes = self.settings.focusWorkMinutes
+            case .shortBreak: minutes = self.settings.focusShortBreakMinutes
+            case .longBreak: minutes = self.settings.focusLongBreakMinutes
+            }
+            self.viewModel.show(.hint(symbol: next.symbol, text: "\(next.title) · \(minutes) min",
+                                      tint: next.isBreak ? .green : .red), for: 5)
+            if self.settings.hapticsEnabled {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+        }
+        recorder.onFinished = { [weak self] url in
+            guard let self else { return }
+            self.shelf.add([url])
+            self.viewModel.show(.hint(symbol: "film", text: L("Saved to Shelf"), tint: .green), for: 3)
+        }
+        downloads.onFinished = { [weak self] url in
+            guard let self, self.settings.downloadsEnabled, !self.viewModel.isExpanded else { return }
+            self.viewModel.show(.hint(symbol: "arrow.down.circle.fill", text: url.lastPathComponent, tint: .blue), for: 3)
+        }
         power.onLowBattery = { [weak self] level in
             guard let self, self.settings.batteryEnabled else { return }
             self.viewModel.show(.hint(symbol: level <= 10 ? "battery.0percent" : "battery.25percent",
@@ -257,12 +326,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     self.timer.stop()
                 }
+            } else if value.hasPrefix("focus:") {
+                if value == "focus:stop" { self.focus.stop() } else if !self.focus.isActive { self.focus.start() }
             } else if value == "hide" {
                 self.viewModel.isPinned = false
                 self.viewModel.setExpanded(false)
                 self.panelController?.giveUpKeyFocus()
             } else {
-                if let tab = NotchTab(rawValue: value) { self.viewModel.tab = tab }
+                // "tools/focus" opens a section of the Tools tab
+                let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
+                if parts.count == 2, parts[0] == NotchTab.tools.rawValue {
+                    UserDefaults.standard.set(parts[1], forKey: "toolsSection")
+                }
+                if let tab = NotchTab(rawValue: parts.first ?? value) { self.viewModel.tab = tab }
                 self.viewModel.isPinned = true
                 self.viewModel.setExpanded(true)
             }
@@ -281,7 +357,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(widgets)
                 .environmentObject(homeAssistant)
                 .environmentObject(weather)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+                .environmentObject(plugins)
+            #if PERSONAL
+            let content = AnyView(view.environmentObject(gameServers))
+            #else
+            let content = AnyView(view)
+            #endif
+            let window = NSWindow(contentViewController: NSHostingController(rootView: content))
             window.title = L("EasyNotch Settings")
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.isReleasedWhenClosed = false
