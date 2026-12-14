@@ -19,9 +19,9 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Calendar, reminders & weather** | Your next events, open reminders to check off, today's weather (Open-Meteo). Choose which calendars and lists appear. Shortly before an event it shows up in the closed notch ("Lecture · in 8 min"). |
 | **Downloads** | Progress of downloads into ~/Downloads in the closed notch. |
 | **Tools** | Timer and stopwatch, Pomodoro focus timer (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
-| **Recording** | Screen recording (lands on the shelf), **live captions** for the microphone or anything the Mac plays, and **lecture recording** with transcript and an AI summary. Everything is transcribed on the Mac. |
+| **Recording** | Screen recording (lands on the shelf), **live captions** for the microphone or anything the Mac plays, and **lecture recording** with transcript and an AI summary (with your API key, or copied into the Claude app to use your subscription). Everything is transcribed on the Mac. |
 | **Plugins** | Executable scripts in the Plugins folder become cards in their own tab: text, values, progress bars, buttons and toggles from JSON output. |
-| **Smart Home** | Home Assistant lights, switches, blinds, scenes and camera snapshots, plus your own widgets from a shell command or a URL (server status, scripts …). |
+| **Smart Home** | Home Assistant lights, switches, blinds, scenes and camera snapshots, **HomeKit devices and scenes through Shortcuts**, plus your own widgets from a shell command or a URL (server status, scripts …). |
 | **Notifications** *(experimental)* | WhatsApp, Messages, Telegram … in the notch, with reply and the banner's own buttons, e.g. accept or decline a call. |
 | **Coding agents** | Live status of Claude Code and Codex sessions, and **allow or deny their permission requests right in the notch**. |
 | **Usage limits** | Codex 5-hour and weekly limits, Claude Code token usage. |
@@ -51,7 +51,7 @@ Right-click the notch or click the gear icon to open Settings.
 | AI chat | Anthropic Messages API with streaming; the key lives in your keychain. |
 | Permission requests | The `PermissionRequest` hook waits up to 55 s for your answer from the notch and returns it to Claude Code; without an answer the normal terminal prompt appears. |
 | Lyrics, weather | [LRCLIB](https://lrclib.net) and [Open-Meteo](https://open-meteo.com), both free and keyless. |
-| Smart Home | Home Assistant REST API with a long-lived token (keychain). |
+| Smart Home | Home Assistant REST API with a long-lived token (keychain). HomeKit is only available to Apple-approved iOS/Catalyst apps, so HomeKit tiles run shortcuts (`shortcuts run`); an optional second shortcut returns the state as text. |
 | Text capture, dictation | Vision text recognition and Speech framework, both on-device. |
 | Per-app volume | Core Audio process taps: the app's audio is muted at the source and played back at the chosen level through a private aggregate device. Apps at 100 % are left alone. |
 | Captions, lectures | `SpeechAnalyzer` on-device transcription; Mac audio through a process tap, microphone through `AVAudioEngine`. Lectures are saved as `.m4a` + `.txt` in *Documents → EasyNotch Recordings*; the summary uses your Anthropic API key. |

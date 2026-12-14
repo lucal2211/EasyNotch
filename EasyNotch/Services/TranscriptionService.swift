@@ -322,6 +322,26 @@ final class TranscriptionService: ObservableObject {
             .sorted { $0.date > $1.date }
     }
 
+    /// Copies the transcript with a short request to the clipboard and opens the Claude app
+    /// (or claude.ai), so it can be summarized with a Claude subscription instead of the API.
+    @discardableResult
+    func openInClaude(_ recording: Recording) -> Bool {
+        guard let transcript = recording.transcript,
+              let text = try? String(contentsOf: transcript, encoding: .utf8), !text.isEmpty else {
+            error = L("This recording has no transcript.")
+            return false
+        }
+        let prompt = L("Summarize this lecture transcript: a short overview, the key points, definitions and formulas, and open questions. Refer to timestamps where helpful.")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(prompt + "\n\n" + text, forType: .string)
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") {
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        } else if let url = URL(string: "https://claude.ai/new") {
+            NSWorkspace.shared.open(url)
+        }
+        return true
+    }
+
     /// Summarizes a lecture transcript with Claude and saves it as Markdown next to the recording.
     func summarize(_ recording: Recording) {
         guard let transcript = recording.transcript,

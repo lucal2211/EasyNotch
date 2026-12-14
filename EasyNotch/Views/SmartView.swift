@@ -6,6 +6,7 @@ struct SmartView: View {
     @EnvironmentObject var widgets: CustomWidgetService
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var actions: NotchActions
+    @EnvironmentObject var homeShortcuts: HomeShortcutsService
     #if PERSONAL
     @EnvironmentObject var gameServers: GameServerService
     private var hasServers: Bool { !gameServers.servers.isEmpty }
@@ -17,10 +18,10 @@ struct SmartView: View {
 
     var body: some View {
         Group {
-            if !homeAssistant.isConfigured && widgets.widgets.isEmpty && !hasServers {
+            if !homeAssistant.isConfigured && widgets.widgets.isEmpty && homeShortcuts.tiles.isEmpty && !hasServers {
                 VStack(spacing: 8) {
                     Image(systemName: "house.fill").font(.system(size: 24))
-                    Text(L("Connect Home Assistant or add your own widgets in Settings → Smart Home."))
+                    Text(L("Connect Home Assistant, add HomeKit devices through Shortcuts or add your own widgets in Settings → Smart Home."))
                         .font(.system(size: 12)).multilineTextAlignment(.center)
                     Button(L("Open Settings")) { actions.openSettings() }.controlSize(.small)
                 }
@@ -30,6 +31,9 @@ struct SmartView: View {
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(homeShortcuts.tiles) { tile in
+                            HomeShortcutTileView(tile: tile)
+                        }
                         ForEach(homeAssistant.entities) { entity in
                             if entity.domain == "camera" {
                                 CameraTile(entity: entity)
@@ -54,18 +58,23 @@ struct SmartView: View {
                     if let error = homeAssistant.error {
                         Text(error).font(.system(size: 10)).foregroundStyle(.orange)
                     }
+                    if let error = homeShortcuts.error {
+                        Text(error).font(.system(size: 10)).foregroundStyle(.orange)
+                    }
                 }
             }
         }
         .onAppear {
             homeAssistant.start()
             widgets.start()
+            homeShortcuts.start()
             #if PERSONAL
             gameServers.refreshAll()
             #endif
         }
         .onDisappear {
             homeAssistant.stop()
+            homeShortcuts.stop()
         }
     }
 }
@@ -143,6 +152,46 @@ private struct CameraTile: View {
         }
         .frame(maxWidth: .infinity, minHeight: 74, maxHeight: 74)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// A HomeKit device or scene, controlled through a shortcut.
+private struct HomeShortcutTileView: View {
+    let tile: HomeShortcutTile
+    @EnvironmentObject var homeShortcuts: HomeShortcutsService
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        let status = homeShortcuts.statuses[tile.id]
+        let isOn = status.map(Self.looksOn) ?? false
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: tile.symbol)
+                    .font(.system(size: 16))
+                    .foregroundStyle(isOn ? .yellow : Color.notchSecondary)
+                Spacer()
+                if homeShortcuts.running.contains(tile.id) {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "house.fill").font(.system(size: 9)).foregroundStyle(Color.notchTertiary)
+                }
+            }
+            Text(tile.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            Text(status ?? L("HomeKit")).font(.system(size: 10)).foregroundStyle(Color.notchSecondary).lineLimit(1)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(isOn ? Color.yellow.opacity(0.14) : Color.white.opacity(0.06)))
+        .notchCard(settings.panelStyle, radius: 14)
+        .contentShape(Rectangle())
+        .onTapGesture { homeShortcuts.run(tile) }
+        .help(tile.shortcut)
+    }
+
+    /// Status texts like "On", "Ein", "1", "true" or "open" color the tile.
+    private static func looksOn(_ text: String) -> Bool {
+        ["on", "ein", "an", "1", "true", "yes", "ja", "open", "offen", "geöffnet"].contains(text.lowercased())
     }
 }
 

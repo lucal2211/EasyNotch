@@ -285,6 +285,7 @@ private struct PermissionSettings: View {
 
 private struct SmartHomeSettings: View {
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var homeShortcuts: HomeShortcutsService
     @EnvironmentObject var homeAssistant: HomeAssistantService
     @EnvironmentObject var widgets: CustomWidgetService
     @State private var token = Keychain.read(HomeAssistantService.tokenAccount) ?? ""
@@ -313,6 +314,45 @@ private struct SmartHomeSettings: View {
                     }
                 }
             }
+
+            Section(L("HomeKit (through Shortcuts)")) {
+                ForEach($homeShortcuts.tiles) { $tile in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Picker("", selection: $tile.symbol) {
+                                ForEach(HomeShortcutTile.symbols, id: \.self) { Image(systemName: $0).tag($0) }
+                            }
+                            .labelsHidden().frame(width: 60)
+                            TextField(L("Name"), text: $tile.name)
+                            Button(role: .destructive) {
+                                homeShortcuts.tiles.removeAll { $0.id == tile.id }
+                            } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless)
+                        }
+                        Picker(L("On tap"), selection: $tile.shortcut) {
+                            Text(L("Choose a shortcut")).tag("")
+                            ForEach(shortcutChoices(tile.shortcut), id: \.self) { Text($0).tag($0) }
+                        }
+                        Picker(L("Status (optional)"), selection: $tile.statusShortcut) {
+                            Text(L("None")).tag("")
+                            ForEach(shortcutChoices(tile.statusShortcut), id: \.self) { Text($0).tag($0) }
+                        }
+                    }
+                    .padding(.vertical, 3)
+                }
+                HStack {
+                    Button {
+                        homeShortcuts.tiles.append(HomeShortcutTile(name: L("New device"), shortcut: ""))
+                    } label: { Label(L("Add HomeKit device"), systemImage: "plus") }
+                    Spacer()
+                    Button(L("Open Shortcuts")) {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Shortcuts.app"))
+                    }
+                }
+                Text(L("macOS only lets Apple-signed apps use HomeKit directly. In the Shortcuts app, create a shortcut with a Home action (e.g. toggle the living room light or run a scene) and pick it here. For a status, add a second shortcut that gets the accessory's state and ends with its value as text, e.g. “On”."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .onAppear { homeShortcuts.loadAvailable() }
 
             #if PERSONAL
             GameServerSettings()
@@ -349,6 +389,15 @@ private struct SmartHomeSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+extension SmartHomeSettings {
+    /// All shortcuts, plus the current choice if it has been renamed or deleted since.
+    func shortcutChoices(_ current: String) -> [String] {
+        var list = homeShortcuts.available
+        if !current.isEmpty && !list.contains(current) { list.insert(current, at: 0) }
+        return list
     }
 }
 

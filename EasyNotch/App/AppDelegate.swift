@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let downloads = DownloadMonitor()
     private let transcription = TranscriptionService()
     private let plugins = PluginService()
+    private let homeShortcuts = HomeShortcutsService()
     #if PERSONAL
     private let gameServers = GameServerService()
     #endif
@@ -80,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(downloads)
             .environmentObject(transcription)
             .environmentObject(plugins)
+            .environmentObject(homeShortcuts)
         #if PERSONAL
         let root = AnyView(base.environmentObject(gameServers))
         #else
@@ -358,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(homeAssistant)
                 .environmentObject(weather)
                 .environmentObject(plugins)
+                .environmentObject(homeShortcuts)
             #if PERSONAL
             let content = AnyView(view.environmentObject(gameServers))
             #else

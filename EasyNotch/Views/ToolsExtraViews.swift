@@ -110,6 +110,8 @@ struct NotesPanel: View {
 // MARK: - Recording: screen, captions, lectures
 
 struct RecordPanel: View {
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var chat: ChatService
     @EnvironmentObject var recorder: ScreenRecorder
     @EnvironmentObject var transcription: TranscriptionService
     @EnvironmentObject var settings: AppSettings
@@ -222,8 +224,20 @@ struct RecordPanel: View {
                 ProgressView().controlSize(.mini)
             } else if let summary = recording.summary {
                 Button(L("Summary")) { NSWorkspace.shared.open(summary) }
-            } else if recording.transcript != nil {
+            } else if recording.transcript != nil && chat.hasAPIKey {
                 Button(L("Summarize")) { transcription.summarize(recording) }
+            }
+            if recording.transcript != nil {
+                Button {
+                    if transcription.openInClaude(recording) {
+                        viewModel.isPinned = false
+                        viewModel.setExpanded(false)
+                        viewModel.show(.hint(symbol: "doc.on.clipboard", text: L("Paste with ⌘V"), tint: .green), for: 4)
+                    }
+                } label: {
+                    Label(L("Claude"), systemImage: "arrow.up.forward.app")
+                }
+                .help(L("Copy the transcript and open Claude to summarize it with your subscription"))
             }
             Button { NSWorkspace.shared.activateFileViewerSelecting([recording.audio]) } label: {
                 Image(systemName: "folder")
