@@ -16,8 +16,17 @@ extension NSScreen {
         return CGSize(width: 190, height: menuBarHeight)
     }
 
-    /// The screen EasyNotch lives on: the built-in display with a notch, otherwise the main screen.
+    /// The screen EasyNotch lives on, by the setting in Appearance → Display.
     static var notchScreen: NSScreen? {
-        screens.first(where: \.hasNotch) ?? main
+        switch AppSettings.shared.displayChoice {
+        case .builtIn:
+            return screens.first(where: \.hasNotch) ?? screens.first
+        case .main:
+            // The first screen is the one with the menu bar in System Settings → Displays
+            return screens.first
+        case .mouse:
+            let mouse = NSEvent.mouseLocation
+            return screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? screens.first
+        }
     }
 }

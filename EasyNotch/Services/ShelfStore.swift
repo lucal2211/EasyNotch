@@ -5,6 +5,8 @@ import Quartz
 /// Files parked in the notch. Only references are stored; the files stay where they are.
 final class ShelfStore: ObservableObject {
     @Published private(set) var items: [URL] = []
+    @Published private(set) var isConverting = false
+    @Published private(set) var message: String?
 
     private let key = "shelfItems"
 
@@ -44,6 +46,23 @@ final class ShelfStore: ObservableObject {
         guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop) else { return }
         if service.canPerform(withItems: urls) {
             service.perform(withItems: urls)
+        }
+    }
+
+    /// Converts files (see FileConverter) and puts the results on the shelf.
+    func convert(_ urls: [URL], to target: FileConverter.Target) {
+        guard !isConverting else { return }
+        isConverting = true
+        message = nil
+        Task { @MainActor in
+            do {
+                let results = try await FileConverter.convert(urls, to: target)
+                self.add(results)
+            } catch {
+                self.message = error.localizedDescription
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.message = nil }
+            }
+            self.isConverting = false
         }
     }
 

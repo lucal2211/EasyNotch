@@ -53,6 +53,12 @@ Checked items are merged on `main`.
 - [x] Script plugins (`PluginService`)
 - [x] Local builds only: game server status and control (`GameServerService`, `PERSONAL` flag)
 
+- [x] File converter on the shelf (`FileConverter`)
+- [x] Home tab modules and to-dos (`HomeModules`, `TodoStore`)
+- [x] Calculator and unit converter (`Calculator`)
+- [x] Displays without a notch, display choice
+- [x] Screenshots to the shelf (`ScreenshotWatcher`), scroll for volume
+
 ## Ideas for later
 - Translate live captions
 - AirDrop drop zone when dragging files onto the closed notch

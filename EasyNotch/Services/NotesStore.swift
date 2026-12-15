@@ -58,7 +58,7 @@ final class NotesStore: ObservableObject {
         let name = title.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let source = """
         tell application "Notes"
-            make new note at default account with properties {name:"\(name)", body:"\(body)"}
+            make new note with properties {name:"\(name)", body:"\(body)"}
         end tell
         """
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in

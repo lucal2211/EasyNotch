@@ -1,0 +1,271 @@
+import SwiftUI
+
+/// Building blocks of the Home tab. Which ones appear, and in which order, is set in
+/// Settings → Tabs. The music player takes the free space, the others have a fixed width.
+enum HomeModule: String, CaseIterable, Identifiable {
+    case music, calendar, todos, focus, system
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .music: return L("Music")
+        case .calendar: return L("Calendar & Weather")
+        case .todos: return L("To-dos")
+        case .focus: return L("Focus")
+        case .system: return L("System")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .music: return "music.note"
+        case .calendar: return "calendar"
+        case .todos: return "checklist"
+        case .focus: return "brain.head.profile"
+        case .system: return "cpu"
+        }
+    }
+
+    var width: CGFloat {
+        switch self {
+        case .music: return 300
+        case .calendar: return 230
+        case .todos: return 210
+        case .focus: return 150
+        case .system: return 170
+        }
+    }
+
+    static let defaultOrder: [HomeModule] = [.music, .calendar]
+}
+
+struct HomeView: View {
+    @EnvironmentObject var settings: AppSettings
+
+    private var modules: [HomeModule] {
+        settings.homeModules.compactMap(HomeModule.init(rawValue:)).filter { module in
+            switch module {
+            case .music: return settings.nowPlayingEnabled
+            case .calendar: return settings.calendarEnabled
+            default: return true
+            }
+        }
+    }
+
+    var body: some View {
+        let list = modules
+        // One module fills the remaining width: the player if it's there, otherwise the first
+        let flexible = list.contains(.music) ? HomeModule.music : list.first
+        GeometryReader { geometry in
+            let widths = Self.widths(for: list, flexible: flexible, available: geometry.size.width,
+                                     dividers: settings.homeDividers)
+            HStack(alignment: .top, spacing: Self.spacing) {
+                ForEach(Array(list.enumerated()), id: \.element) { index, module in
+                    if index > 0 && settings.homeDividers {
+                        Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
+                    }
+                    view(for: module)
+                        .frame(width: widths[module], alignment: .top)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                if list.isEmpty {
+                    Text(L("Choose what the Home tab shows in Settings → Tabs."))
+                        .foregroundStyle(Color.notchSecondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+    }
+
+    private static let spacing: CGFloat = 14
+
+    /// Fixed modules get their width; the flexible one gets the rest. If that leaves it less
+    /// than its own width, all fixed modules shrink by the same factor.
+    static func widths(for list: [HomeModule], flexible: HomeModule?, available: CGFloat,
+                       dividers: Bool) -> [HomeModule: CGFloat] {
+        guard !list.isEmpty else { return [:] }
+        let gaps = CGFloat(list.count - 1) * (dividers ? spacing * 2 + 1 : spacing)
+        let content = max(0, available - gaps)
+        let fixed = list.filter { $0 != flexible }
+        let fixedTotal = fixed.reduce(0) { $0 + $1.width }
+        let flexMinimum = flexible.map { min($0.width, content * 0.4) } ?? 0
+        let factor = fixedTotal > 0 ? min(1, (content - flexMinimum) / fixedTotal) : 1
+        var result: [HomeModule: CGFloat] = [:]
+        for module in fixed { result[module] = (module.width * factor).rounded(.down) }
+        if let flexible {
+            result[flexible] = max(0, content - fixed.reduce(0) { $0 + (result[$1] ?? 0) })
+        }
+        return result
+    }
+
+    @ViewBuilder
+    private func view(for module: HomeModule) -> some View {
+        switch module {
+        case .music: MediaPlayerView()
+        case .calendar: CalendarPanel()
+        case .todos: TodoModule()
+        case .focus: FocusModule()
+        case .system: SystemModule()
+        }
+    }
+}
+
+// MARK: - To-dos
+
+struct TodoModule: View {
+    @EnvironmentObject var todos: TodoStore
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var actions: NotchActions
+    @EnvironmentObject var settings: AppSettings
+    @State private var draft = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(L("To-dos")).font(.system(size: 13, weight: .semibold))
+                Text("\(todos.openCount)").font(.system(size: 11)).foregroundStyle(Color.notchTertiary)
+                Spacer()
+                if todos.todos.contains(where: \.isDone) {
+                    Button(L("Clear done")) { withAnimation { todos.clearDone() } }
+                        .buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(Color.notchSecondary)
+                }
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "plus.circle.fill").foregroundStyle(Color.notchSecondary)
+                TextField(L("New to-do"), text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .focused($typing)
+                    .onSubmit {
+                        withAnimation { todos.add(draft) }
+                        draft = ""
+                    }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)))
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded {
+                viewModel.isPinned = true
+                actions.makeKey()
+                typing = true
+            })
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(todos.todos) { todo in
+                        HStack(spacing: 7) {
+                            Button { withAnimation(.snappy) { todos.toggle(todo) } } label: {
+                                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(todo.isDone ? Color.green : Color.notchSecondary)
+                            }
+                            .buttonStyle(.plain)
+                            Text(todo.text)
+                                .font(.system(size: 12))
+                                .strikethrough(todo.isDone)
+                                .foregroundStyle(todo.isDone ? Color.notchTertiary : .white)
+                                .lineLimit(2)
+                            Spacer(minLength: 0)
+                        }
+                        .contextMenu {
+                            Button(L("Delete")) { withAnimation { todos.remove(todo) } }
+                        }
+                    }
+                }
+            }
+            if todos.todos.isEmpty {
+                Text(L("Nothing to do 🎉")).font(.system(size: 11)).foregroundStyle(Color.notchTertiary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .notchCard(settings.panelStyle)
+        .onDisappear {
+            if typing { viewModel.isPinned = false }
+        }
+    }
+}
+
+// MARK: - Focus
+
+struct FocusModule: View {
+    @EnvironmentObject var focus: FocusService
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        let tint: Color = focus.phase?.isBreak == true ? .green : .red
+        VStack(spacing: 8) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.12), lineWidth: 5)
+                    Circle().trim(from: 0, to: focus.isActive ? focus.progress(at: context.date) : 0)
+                        .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 0) {
+                        Text(focus.isActive ? focus.display(at: context.date) : "\(settings.focusWorkMinutes):00")
+                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                        Text(focus.phase?.title ?? L("Focus"))
+                            .font(.system(size: 9)).foregroundStyle(Color.notchSecondary)
+                    }
+                }
+                .frame(width: 92, height: 92)
+            }
+            HStack(spacing: 6) {
+                if focus.isActive {
+                    Button { focus.togglePause() } label: { Image(systemName: focus.isPaused ? "play.fill" : "pause.fill") }
+                    Button { focus.stop() } label: { Image(systemName: "stop.fill") }
+                } else {
+                    Button { focus.start() } label: { Label(L("Start"), systemImage: "play.fill") }
+                }
+            }
+            .buttonStyle(.glass).controlSize(.small)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .notchCard(settings.panelStyle)
+    }
+}
+
+// MARK: - System
+
+struct SystemModule: View {
+    @EnvironmentObject var stats: SystemStatsService
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        let s = stats.stats
+        VStack(alignment: .leading, spacing: 9) {
+            row(L("CPU"), s.cpu, "\(Int((s.cpu * 100).rounded())) %")
+            row(L("Memory"), s.memoryTotal > 0 ? s.memoryUsed / s.memoryTotal : 0,
+                SystemStatsService.bytes(s.memoryUsed))
+            row(L("Disk"), s.diskTotal > 0 ? 1 - s.diskFree / s.diskTotal : 0,
+                LF("%@ free", SystemStatsService.bytes(s.diskFree)))
+            HStack {
+                Label(SystemStatsService.rate(s.download), systemImage: "arrow.down").lineLimit(1)
+                Spacer(minLength: 4)
+                Label(SystemStatsService.rate(s.upload), systemImage: "arrow.up").lineLimit(1)
+            }
+            .minimumScaleFactor(0.7)
+            .font(.system(size: 10).monospacedDigit())
+            .foregroundStyle(Color.notchSecondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .notchCard(settings.panelStyle)
+        .onAppear { stats.start() }
+        .onDisappear { stats.stop() }
+    }
+
+    private func row(_ title: String, _ value: Double, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(text).font(.system(size: 10).monospacedDigit()).foregroundStyle(Color.notchSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            LevelBar(value: value, tint: value > 0.85 ? .red : .white)
+        }
+    }
+}

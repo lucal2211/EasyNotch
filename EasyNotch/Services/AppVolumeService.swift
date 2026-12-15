@@ -123,20 +123,24 @@ final class AppVolumeService: ObservableObject {
             let tap = try ProcessTap(processes: app.processes, mute: true) { input, output in
                 let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
                 let outputs = UnsafeMutableAudioBufferListPointer(output)
+                // Silence first; only the first output stream (the speakers) gets the app's audio
+                for buffer in outputs {
+                    if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+                }
+                // The tap's stereo mix is the last input stream (the device's own inputs come first)
+                guard let source = inputs.last, let inData = source.mData,
+                      let target = outputs.first, let outData = target.mData else { return }
+                let inChannels = max(1, Int(source.mNumberChannels))
+                let outChannels = max(1, Int(target.mNumberChannels))
+                let frames = min(Int(source.mDataByteSize) / (4 * inChannels), Int(target.mDataByteSize) / (4 * outChannels))
+                let inSamples = inData.assumingMemoryBound(to: Float.self)
+                let outSamples = outData.assumingMemoryBound(to: Float.self)
                 let level = gain.value
-                for (index, out) in outputs.enumerated() {
-                    guard let outData = out.mData else { continue }
-                    let outCount = Int(out.mDataByteSize) / MemoryLayout<Float>.size
-                    let outSamples = outData.assumingMemoryBound(to: Float.self)
-                    guard index < inputs.count, let inData = inputs[index].mData else {
-                        outSamples.update(repeating: 0, count: outCount)
-                        continue
+                for frame in 0..<frames {
+                    for channel in 0..<outChannels {
+                        outSamples[frame * outChannels + channel] =
+                            inSamples[frame * inChannels + min(channel, inChannels - 1)] * level
                     }
-                    let inCount = Int(inputs[index].mDataByteSize) / MemoryLayout<Float>.size
-                    let inSamples = inData.assumingMemoryBound(to: Float.self)
-                    let count = min(inCount, outCount)
-                    for i in 0..<count { outSamples[i] = inSamples[i] * level }
-                    if outCount > count { (outSamples + count).update(repeating: 0, count: outCount - count) }
                 }
             }
             taps[app.id] = ActiveTap(tap: tap, gain: gain, processes: app.processes)

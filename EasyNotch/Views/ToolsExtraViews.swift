@@ -63,6 +63,26 @@ struct FocusPanel: View {
 
 // MARK: - Notes
 
+/// Notes and to-dos share a section in the Tools tab.
+struct NotesSection: View {
+    @AppStorage("notesMode") private var mode = "notes"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("", selection: $mode) {
+                Text(L("Notes")).tag("notes")
+                Text(L("To-dos")).tag("todos")
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small).frame(width: 180)
+            if mode == "todos" {
+                TodoModule()
+            } else {
+                NotesPanel()
+            }
+        }
+    }
+}
+
 struct NotesPanel: View {
     @EnvironmentObject var notes: NotesStore
     @EnvironmentObject var viewModel: NotchViewModel
@@ -338,5 +358,76 @@ struct ColorPickerRow: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Calculator
+
+struct CalculatorPanel: View {
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var actions: NotchActions
+    @AppStorage("calculatorInput") private var input = ""
+    @State private var history: [String] = []
+    @State private var copied = false
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        let result = Calculator.evaluate(input)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "equal.circle.fill").foregroundStyle(Color.notchSecondary)
+                TextField(L("12 bar in psi · (3+4)*2^3 · sqrt(2)"), text: $input)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15, design: .monospaced))
+                    .focused($typing)
+                    .onSubmit { commit(result) }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08)))
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded {
+                viewModel.isPinned = true
+                actions.makeKey()
+                typing = true
+            })
+
+            HStack {
+                Text(result.map(Calculator.format) ?? (input.isEmpty ? " " : "–"))
+                    .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                    .textSelection(.enabled)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                Spacer()
+                if result != nil {
+                    Button(copied ? L("Copied") : L("Copy")) { commit(result) }
+                        .buttonStyle(.glass).controlSize(.small)
+                }
+            }
+
+            if !history.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(history, id: \.self) { line in
+                        Text(line).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.notchTertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Text(L("Units: length, mass, time, temperature, volume, area, speed, pressure, force, torque, power, energy, angle, data. Press Return to copy."))
+                .font(.system(size: 9)).foregroundStyle(Color.notchTertiary)
+        }
+        .onDisappear { if typing { viewModel.isPinned = false } }
+    }
+
+    private func commit(_ result: Calculator.Result?) {
+        guard let result else { return }
+        let text = Calculator.format(result)
+        // Copy the number alone so it can be pasted into other apps
+        let plain = result.unit.map { text.replacingOccurrences(of: " " + $0, with: "") } ?? text
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(plain, forType: .string)
+        history.insert("\(input) = \(text)", at: 0)
+        if history.count > 3 { history.removeLast() }
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
     }
 }

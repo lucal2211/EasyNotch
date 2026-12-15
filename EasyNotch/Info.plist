@@ -9,6 +9,8 @@
 	<string>EasyNotch saves your notch notes to Apple Notes.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>EasyNotch shows the progress of your downloads in the notch.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>EasyNotch puts new screenshots on the shelf.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>EasyNotch saves lecture recordings and transcripts in Documents.</string>
 </dict>

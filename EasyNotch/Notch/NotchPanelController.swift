@@ -60,9 +60,11 @@ final class NotchPanelController {
     }
 
     private var screen: NSScreen? { NSScreen.notchScreen }
+    private var placedOn: NSScreen?
 
     func reposition() {
         guard let screen else { return }
+        placedOn = screen
         viewModel.notchSize = screen.notchSize
         let size = NotchViewModel.windowSize
         let frame = NSRect(x: screen.frame.midX - size.width / 2,
@@ -82,8 +84,23 @@ final class NotchPanelController {
     private func tick() {
         guard screen != nil else { return }
         let mouse = NSEvent.mouseLocation
-        // Out of the way while an app is in full screen on this display
+        // Follow the pointer (or a changed setting) to another display
+        if let current = screen, current != placedOn {
+            placedOn = current
+            reposition()
+        }
+
+        // Out of the way while an app is in full screen on this display, and on displays
+        // without a notch while nothing happens (if the user wants that)
         updateFullscreen()
+        let idleVirtual = AppSettings.shared.hideIdleVirtualNotch && screen?.hasNotch == false
+            && viewModel.activity == nil && viewModel.persistent == nil
+        if idleVirtual && !viewModel.isExpanded && !shapeRect().insetBy(dx: -10, dy: -6).contains(NSEvent.mouseLocation) {
+            if panel.alphaValue != 0 { panel.alphaValue = 0 }
+            panel.ignoresMouseEvents = true
+            hoverStart = nil
+            return
+        }
         if hiddenForFullscreen && !viewModel.isExpanded {
             if panel.alphaValue != 0 { panel.alphaValue = 0 }
             panel.ignoresMouseEvents = true
@@ -164,6 +181,12 @@ final class NotchPanelController {
                   let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
             return rect.equalTo(target)
         }
+    }
+
+    /// True while the pointer is over the closed notch (or what it currently shows).
+    var isPointerOverClosedNotch: Bool {
+        !viewModel.isExpanded && panel.alphaValue > 0
+            && shapeRect().insetBy(dx: -10, dy: -6).contains(NSEvent.mouseLocation)
     }
 
     /// Hands the keyboard back to the app the user works in. (Calling resignKey() directly

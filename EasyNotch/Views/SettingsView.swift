@@ -221,6 +221,16 @@ private struct AppearancePane: View {
                 }
             }
             Section {
+                Picker(L("Show on"), selection: $settings.displayChoice) {
+                    ForEach(DisplayChoice.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle(L("Without a notch: only show while something happens"), isOn: $settings.hideIdleVirtualNotch)
+            } header: {
+                Text(L("Display"))
+            } footer: {
+                Footnote(L("On displays without a notch, EasyNotch draws one in the middle of the menu bar. Built-in display falls back to the main display on Macs without a notch."))
+            }
+            Section {
                 Picker(L("Size of the open notch"), selection: $settings.panelSize) {
                     ForEach(PanelSize.allCases) { Text($0.title).tag($0) }
                 }
@@ -300,6 +310,7 @@ private struct BehaviorPane: View {
                     Text(String(format: "%.1f s", settings.collapseDelay)).monospacedDigit().frame(width: 52)
                 }
                 Toggle(L("Haptic feedback when opening"), isOn: $settings.hapticsEnabled)
+                Toggle(L("Scroll over the closed notch to change the volume"), isOn: $settings.scrollForVolume)
             }
             Section {
                 Toggle(L("Reopen the last tab"), isOn: $settings.rememberLastTab)
@@ -354,8 +365,56 @@ private struct TabsPane: View {
             } footer: {
                 Footnote(L("The first five tabs sit left of the camera, the others right of it. Plugins only shows up when the Plugins folder has scripts."))
             }
+            HomeLayoutSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Which modules the Home tab shows, in which order.
+private struct HomeLayoutSection: View {
+    @EnvironmentObject var settings: AppSettings
+
+    /// Switched-on modules in their order, then the others.
+    private var all: [HomeModule] {
+        let on = settings.homeModules.compactMap(HomeModule.init(rawValue:))
+        return on + HomeModule.allCases.filter { !on.contains($0) }
+    }
+
+    var body: some View {
+        Section {
+            List {
+                ForEach(all) { module in
+                    HStack(spacing: 10) {
+                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                        Image(systemName: module.symbol).frame(width: 22).foregroundStyle(.secondary)
+                        Text(module.title)
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { settings.homeModules.contains(module.rawValue) },
+                            set: { on in
+                                var list = all.filter { settings.homeModules.contains($0.rawValue) || ($0 == module && on) }
+                                if !on { list.removeAll { $0 == module } }
+                                settings.homeModules = list.map(\.rawValue)
+                            }))
+                            .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    }
+                    .padding(.vertical, 2)
+                }
+                .onMove { from, to in
+                    var order = all
+                    order.move(fromOffsets: from, toOffset: to)
+                    settings.homeModules = order.filter { settings.homeModules.contains($0.rawValue) }.map(\.rawValue)
+                }
+            }
+            .frame(height: CGFloat(HomeModule.allCases.count) * 34)
+            .scrollDisabled(true)
+            Toggle(L("Lines between modules"), isOn: $settings.homeDividers)
+        } header: {
+            Text(L("Home tab"))
+        } footer: {
+            Footnote(L("The music player takes the free space. With a large notch (Appearance) three or four modules fit side by side."))
+        }
     }
 }
 
@@ -458,6 +517,8 @@ private struct ShelfPane: View {
         Form {
             Section(L("File shelf")) {
                 Toggle(L("File shelf"), isOn: $settings.shelfEnabled)
+                Toggle(L("Put new screenshots on the shelf"), isOn: $settings.screenshotsToShelf)
+                    .disabled(!settings.shelfEnabled)
             }
             Section {
                 Toggle(L("Clipboard history"), isOn: $settings.clipboardEnabled)

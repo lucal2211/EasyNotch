@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let transcription = TranscriptionService()
     private let plugins = PluginService()
     private let homeShortcuts = HomeShortcutsService()
+    private let todos = TodoStore()
+    private let screenshots = ScreenshotWatcher()
     #if PERSONAL
     private let gameServers = GameServerService()
     #endif
@@ -82,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(transcription)
             .environmentObject(plugins)
             .environmentObject(homeShortcuts)
+            .environmentObject(todos)
         #if PERSONAL
         let root = AnyView(base.environmentObject(gameServers))
         #else
@@ -171,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKey.register(settings.hotKey)
         if settings.downloadsEnabled { downloads.start() } else { downloads.stop() }
         if settings.pluginsEnabled { plugins.start() } else { plugins.stop() }
+        if settings.screenshotsToShelf { screenshots.start() } else { screenshots.stop() }
         if settings.liveHintsEnabled { deviceActivity.start() } else { deviceActivity.stop() }
         if settings.remindersEnabled && !remindersStarted {
             remindersStarted = true
@@ -232,6 +236,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func wireLiveActivities() {
+        // Scrolling over the closed notch changes the volume
+        let scrollHandler: (NSEvent) -> Void = { [weak self] event in
+            guard let self, self.settings.scrollForVolume, Volume.isSettable,
+                  self.panelController?.isPointerOverClosedNotch == true else { return }
+            let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 300 : event.scrollingDeltaY / 30
+            guard abs(delta) > 0.001 else { return }
+            // Natural scrolling: swiping up (negative delta) means louder
+            let change = Float(event.isDirectionInvertedFromDevice ? -delta : delta)
+            Volume.isMuted = false
+            Volume.level = Volume.level + change
+            self.mediaKeys.onVolume?(Volume.level, Volume.isMuted)
+        }
+        NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: scrollHandler)
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            scrollHandler(event)
+            return event
+        }
+        screenshots.onNew = { [weak self] urls in
+            guard let self, self.settings.screenshotsToShelf, self.settings.shelfEnabled else { return }
+            self.shelf.add(urls)
+            self.viewModel.show(.hint(symbol: "camera.viewfinder", text: L("Screenshot on the shelf"), tint: .white), for: 2.5)
+        }
+        if settings.screenshotsToShelf { screenshots.start() }
+
         mediaKeys.onVolume = { [weak self] level, muted in
             self?.viewModel.show(.volume(level: level, muted: muted), for: 1.5)
         }

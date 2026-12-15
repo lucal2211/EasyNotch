@@ -27,6 +27,18 @@ enum PanelSize: String, CaseIterable, Identifiable {
     }
 }
 
+enum DisplayChoice: String, CaseIterable, Identifiable {
+    case builtIn, main, mouse
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .builtIn: return L("Built-in display")
+        case .main: return L("Main display")
+        case .mouse: return L("Display with the pointer")
+        }
+    }
+}
+
 enum OpenMode: String, CaseIterable, Identifiable {
     case hover, click
     var id: String { rawValue }
@@ -95,6 +107,14 @@ final class AppSettings: ObservableObject {
     @Published var collapseDelay: Double { didSet { save(collapseDelay, "collapseDelay") } }
     @Published var hideInFullscreen: Bool { didSet { save(hideInFullscreen, "hideInFullscreen") } }
     @Published var rememberLastTab: Bool { didSet { save(rememberLastTab, "rememberLastTab") } }
+    @Published var displayChoice: DisplayChoice { didSet { save(displayChoice.rawValue, "displayChoice") } }
+    /// On displays without a notch, only show the black pill while something happens.
+    @Published var hideIdleVirtualNotch: Bool { didSet { save(hideIdleVirtualNotch, "hideIdleVirtualNotch") } }
+    @Published var scrollForVolume: Bool { didSet { save(scrollForVolume, "scrollForVolume") } }
+    @Published var screenshotsToShelf: Bool { didSet { save(screenshotsToShelf, "screenshotsToShelf") } }
+    /// Modules of the Home tab, in order (raw values of HomeModule).
+    @Published var homeModules: [String] { didSet { save(homeModules, "homeModules") } }
+    @Published var homeDividers: Bool { didSet { save(homeDividers, "homeDividers") } }
     /// Tab order as raw values; tabs missing here keep their default position at the end.
     @Published var tabOrder: [String] { didSet { save(tabOrder, "tabOrder") } }
 
@@ -141,6 +161,12 @@ final class AppSettings: ObservableObject {
         hideInFullscreen = defaults.object(forKey: "hideInFullscreen") as? Bool ?? true
         rememberLastTab = defaults.object(forKey: "rememberLastTab") as? Bool ?? true
         tabOrder = defaults.stringArray(forKey: "tabOrder") ?? []
+        homeModules = defaults.stringArray(forKey: "homeModules") ?? ["music", "calendar"]
+        homeDividers = defaults.object(forKey: "homeDividers") as? Bool ?? false
+        scrollForVolume = defaults.object(forKey: "scrollForVolume") as? Bool ?? true
+        screenshotsToShelf = defaults.object(forKey: "screenshotsToShelf") as? Bool ?? true
+        displayChoice = DisplayChoice(rawValue: defaults.string(forKey: "displayChoice") ?? "") ?? .builtIn
+        hideIdleVirtualNotch = defaults.object(forKey: "hideIdleVirtualNotch") as? Bool ?? false
 
         func int(_ key: String, _ fallback: Int) -> Int { defaults.object(forKey: key) as? Int ?? fallback }
         focusWorkMinutes = int("focusWorkMinutes", 25)

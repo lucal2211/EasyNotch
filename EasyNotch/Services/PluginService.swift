@@ -248,8 +248,16 @@ enum Shell {
 
         let deadline = DispatchTime.now() + timeout
         DispatchQueue.global().asyncAfter(deadline: deadline) { if process.isRunning { process.terminate() } }
+        // Read both pipes at the same time, a full stderr pipe would otherwise block the script
+        var error = Data()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global().async {
+            error = err.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
         let output = out.fileHandleForReading.readDataToEndOfFile()
-        let error = err.fileHandleForReading.readDataToEndOfFile()
+        group.wait()
         process.waitUntilExit()
         return Result(status: process.terminationStatus,
                       output: String(decoding: output, as: UTF8.self),

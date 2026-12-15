@@ -13,8 +13,27 @@ struct ShelfView: View {
             HStack {
                 Text(L("Shelf")).font(.system(size: 13, weight: .semibold))
                 Text("\(shelf.items.count)").font(.system(size: 12)).foregroundStyle(Color.notchTertiary)
+                if shelf.isConverting {
+                    ProgressView().controlSize(.mini).padding(.leading, 4)
+                    Text(L("Converting…")).font(.system(size: 11))
+                } else if let message = shelf.message {
+                    Text(message).font(.system(size: 11)).foregroundStyle(.orange).lineLimit(1)
+                }
                 Spacer()
                 if !shelf.items.isEmpty {
+                    let targets = FileConverter.targets(for: shelf.items)
+                    if !targets.isEmpty {
+                        Menu {
+                            ForEach(targets) { target in
+                                Button(target.title) { shelf.convert(shelf.items, to: target) }
+                            }
+                        } label: {
+                            Label(L("Convert all"), systemImage: "arrow.triangle.2.circlepath").labelStyle(.iconOnly)
+                        }
+                        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+                        .help(L("Convert all"))
+                        .disabled(shelf.isConverting)
+                    }
                     Button { shelf.compress(shelf.items) } label: {
                         Label(L("Compress"), systemImage: "doc.zipper").labelStyle(.iconOnly)
                     }
@@ -110,6 +129,15 @@ struct FileTile: View {
             Button(L("Quick Look")) { shelf.quickLook(url) }
             Button(L("Show in Finder")) { shelf.revealInFinder(url) }
             Divider()
+            let targets = FileConverter.targets(for: [url])
+            if !targets.isEmpty {
+                Menu(L("Convert to")) {
+                    ForEach(targets) { target in
+                        Button(target.title) { shelf.convert([url], to: target) }
+                    }
+                }
+                .disabled(shelf.isConverting)
+            }
             Button(L("Compress")) { shelf.compress([url]) }
             Button(L("Move to…")) { shelf.transfer([url], move: true) }
             Button(L("Copy to…")) { shelf.transfer([url], move: false) }

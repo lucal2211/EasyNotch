@@ -12,13 +12,14 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 |---|---|
 | **Now Playing** | Cover, title, progress, shuffle, repeat and controls for Apple Music, Spotify, browsers and every other player, styled after Control Center with colours from the cover. While music plays, the closed notch shows the cover and an equalizer. |
 | **Lyrics** | Time-synced lyrics from [LRCLIB](https://lrclib.net), in the player and optionally in the closed notch. |
-| **File shelf** | Drag files onto the notch to park them, then drag them out, Quick Look, zip, move, copy or AirDrop them. |
+| **File shelf** | Drag files onto the notch to park them, then drag them out, Quick Look, zip, move, copy or AirDrop them. **Convert** images (JPEG, PNG, HEIC, half size, PDF), PDFs (pages as PNG) and videos (MP4, GIF, audio only). New screenshots land on the shelf automatically. |
 | **Clipboard history** | The last copied texts, images and files; click to copy again. Copies from password managers and anything that looks like a password, token or API key are skipped. |
-| **Volume & brightness** | Replaces the macOS HUD with a display in the notch. |
+| **Volume & brightness** | Replaces the macOS HUD with a display in the notch. Scroll over the closed notch to change the volume. |
 | **Live hints** | Charger, AirPods, low battery, microphone and camera turning on, Focus mode. |
 | **Calendar, reminders & weather** | Your next events with a Join button for Zoom, Meet, Teams and Webex, open reminders to check off, today's weather (Open-Meteo). Choose which calendars and lists appear. Shortly before an event it shows up in the closed notch ("Lecture · in 8 min"). |
 | **Downloads** | Progress of downloads into ~/Downloads in the closed notch. |
-| **Tools** | Timer and stopwatch, Pomodoro focus timer (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
+| **Home** | Choose and order the modules: music, calendar & weather, to-dos, focus timer, system stats. |
+| **Tools** | Timer and stopwatch, Pomodoro focus timer (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes) and to-dos, calculator and unit converter (bar ↔ psi, Nm ↔ lb·ft, PS ↔ kW …), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
 | **Recording** | Screen recording (lands on the shelf), **live captions** for the microphone or anything the Mac plays, and **lecture recording** with transcript and an AI summary (with your API key, or copied into the Claude app to use your subscription). Everything is transcribed on the Mac. |
 | **Plugins** | Executable scripts in the Plugins folder become cards in their own tab: text, values, progress bars, buttons and toggles from JSON output. |
 | **Smart Home** | Home Assistant lights, switches, blinds, scenes and camera snapshots, **HomeKit devices and scenes through Shortcuts**, plus your own widgets from a shell command or a URL (server status, scripts …). |
@@ -27,6 +28,7 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Usage limits** | Codex 5-hour and weekly limits, Claude Code token usage. |
 | **AI chat** | Ask Claude straight from the notch (your own Anthropic API key). |
 | **Shortcut & command line** | Open the notch with a global shortcut (default ⌃⌥ Space). `EasyNotch --show <tab>` (or `tools/<section>`), `--hide`, `--timer <minutes>` and `--focus [stop]` work from Shortcuts or the terminal. |
+| **Any display** | Works on Macs and displays without a notch too: EasyNotch then draws one into the menu bar. Choose the built-in display, the main display or the one with the pointer. |
 | **Settings** | System Settings–style window: Liquid Glass or black with adjustable tint, three panel sizes, open on hover or click, close delay, hide in full screen, reorder and hide tabs, and a permissions overview. |
 | **English & German** | Follows the system language, switchable in Settings. |
 
@@ -58,6 +60,8 @@ Right-click the notch or click the gear icon to open Settings.
 | Captions, lectures | `SpeechAnalyzer` on-device transcription; Mac audio through a process tap, microphone through `AVAudioEngine`. Lectures are saved as `.m4a` + `.txt` in *Documents → EasyNotch Recordings*; the summary uses your Anthropic API key. |
 | Screen recording | ScreenCaptureKit with `SCRecordingOutput` (HEVC, system audio, optional microphone) to *Movies → EasyNotch*. The notch itself isn't recorded. |
 | Downloads | Browsers publish a download's progress for its file (the same progress Finder shows); EasyNotch subscribes to ~/Downloads. |
+| File conversion | ImageIO for images, PDFKit for PDFs, `AVAssetExportSession` for MP4/M4A and `AVAssetImageGenerator` for GIFs (up to 15 s, 12 fps, 480 px). Results go next to the original. |
+| Screenshots | Watches the screenshot folder (Screenshot app options, Desktop by default) for files macOS flags as screen captures. |
 | Plugins | Scripts in `~/Library/Application Support/EasyNotch/Plugins`; the refresh interval can be part of the name (`weather.5m.sh`). See `PluginService.swift` for the JSON format. |
 
 ## Building

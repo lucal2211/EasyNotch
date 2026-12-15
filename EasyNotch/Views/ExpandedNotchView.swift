@@ -133,29 +133,6 @@ struct ExpandedNotchView: View {
 
 // MARK: - Home: media + calendar
 
-struct HomeView: View {
-    @EnvironmentObject var settings: AppSettings
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            if settings.nowPlayingEnabled {
-                MediaPlayerView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if settings.calendarEnabled {
-                CalendarPanel()
-                    .frame(width: settings.nowPlayingEnabled ? 230 : nil)
-                    .frame(maxWidth: settings.nowPlayingEnabled ? nil : .infinity, maxHeight: .infinity)
-            }
-            if !settings.nowPlayingEnabled && !settings.calendarEnabled {
-                Text(L("Turn on Now Playing or Calendar in Settings."))
-                    .foregroundStyle(Color.notchSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-    }
-}
-
 struct MediaPlayerView: View {
     @EnvironmentObject var nowPlaying: NowPlayingService
     @EnvironmentObject var settings: AppSettings

@@ -78,6 +78,9 @@ final class TranscriptionService: ObservableObject {
         isPreparing = true
         Task { @MainActor in
             do {
+                if source == .microphone, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                    _ = await AVCaptureDevice.requestAccess(for: .audio)
+                }
                 try await prepare()
                 try begin(mode)
             } catch {
@@ -92,8 +95,11 @@ final class TranscriptionService: ObservableObject {
         guard isRunning else { return }
         let wasLecture = mode == .lecture
         let url = audioURL
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        // Only touch the input node for the microphone: creating it asks for microphone access
+        if source == .microphone {
+            engine.stop()
+            engine.inputNode.removeTap(onBus: 0)
+        }
         tap?.invalidate()
         tap = nil
         let analyzer = analyzer
@@ -216,14 +222,19 @@ final class TranscriptionService: ObservableObject {
     /// Copies the tap's buffer list (only valid inside the IO block) into a PCM buffer.
     private static func copy(_ list: UnsafePointer<AudioBufferList>, format: AVAudioFormat) -> AVAudioPCMBuffer? {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
-        guard let first = buffers.first, format.streamDescription.pointee.mBytesPerFrame > 0 else { return nil }
-        let frames = first.mDataByteSize / format.streamDescription.pointee.mBytesPerFrame
+        let target = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1)?.mutableAudioBufferList
+        let needed = target.map { Int(UnsafeMutableAudioBufferListPointer($0).count) } ?? 1
+        // The aggregate device lists the output device's own inputs (e.g. an AirPods microphone)
+        // first; the tap's streams are the last ones.
+        guard buffers.count >= needed, format.streamDescription.pointee.mBytesPerFrame > 0 else { return nil }
+        let sources = Array(buffers.suffix(needed))
+        let frames = sources[0].mDataByteSize / format.streamDescription.pointee.mBytesPerFrame
         guard frames > 0, let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
         copy.frameLength = frames
-        let target = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
-        for (index, source) in buffers.enumerated() where index < target.count {
-            guard let from = source.mData, let to = target[index].mData else { continue }
-            memcpy(to, from, Int(min(source.mDataByteSize, target[index].mDataByteSize)))
+        let targets = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        for (index, source) in sources.enumerated() where index < targets.count {
+            guard let from = source.mData, let to = targets[index].mData else { continue }
+            memcpy(to, from, Int(min(source.mDataByteSize, targets[index].mDataByteSize)))
         }
         return copy
     }
