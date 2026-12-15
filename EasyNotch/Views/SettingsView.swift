@@ -1,23 +1,157 @@
 import SwiftUI
 import Combine
 import ServiceManagement
+import AVFoundation
 
+/// Settings in the style of System Settings: a sidebar of panes, each a grouped form.
 struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Label(L("General"), systemImage: "gearshape") }
-            FeatureSettings().tabItem { Label(L("Features"), systemImage: "square.grid.2x2") }
-            AISettings().tabItem { Label(L("AI"), systemImage: "sparkles") }
-            SmartHomeSettings().tabItem { Label(L("Smart Home"), systemImage: "house") }
-            PermissionSettings().tabItem { Label(L("Permissions"), systemImage: "lock.shield") }
+    enum Pane: String, CaseIterable, Identifiable {
+        case general, appearance, behavior, tabs
+        case music, calendar, liveActivities, shelf, tools
+        case smartHome, ai, plugins
+        case permissions, about
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .general: return L("General")
+            case .appearance: return L("Appearance")
+            case .behavior: return L("Behavior")
+            case .tabs: return L("Tabs")
+            case .music: return L("Music")
+            case .calendar: return L("Calendar & Weather")
+            case .liveActivities: return L("Closed Notch")
+            case .shelf: return L("Shelf & Clipboard")
+            case .tools: return L("Tools")
+            case .smartHome: return L("Smart Home")
+            case .ai: return L("AI & Agents")
+            case .plugins: return L("Plugins")
+            case .permissions: return L("Permissions")
+            case .about: return L("About")
+            }
         }
-        .frame(width: 560, height: 560)
+
+        var symbol: String {
+            switch self {
+            case .general: return "gearshape.fill"
+            case .appearance: return "paintpalette.fill"
+            case .behavior: return "cursorarrow.motionlines"
+            case .tabs: return "rectangle.split.3x1.fill"
+            case .music: return "music.note"
+            case .calendar: return "calendar"
+            case .liveActivities: return "capsule.fill"
+            case .shelf: return "tray.full.fill"
+            case .tools: return "wrench.and.screwdriver.fill"
+            case .smartHome: return "house.fill"
+            case .ai: return "sparkles"
+            case .plugins: return "puzzlepiece.extension.fill"
+            case .permissions: return "hand.raised.fill"
+            case .about: return "info.circle.fill"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .general, .about: return .gray
+            case .appearance: return .blue
+            case .behavior: return .indigo
+            case .tabs: return .purple
+            case .music: return .pink
+            case .calendar: return .red
+            case .liveActivities: return .black
+            case .shelf: return .teal
+            case .tools: return .brown
+            case .smartHome: return .orange
+            case .ai: return .purple
+            case .plugins: return .green
+            case .permissions: return .blue
+            }
+        }
+
+        static let groups: [[Pane]] = [
+            [.general, .appearance, .behavior, .tabs],
+            [.liveActivities, .music, .calendar, .shelf, .tools],
+            [.smartHome, .ai, .plugins],
+            [.permissions, .about],
+        ]
+    }
+
+    @AppStorage("settingsPane") private var pane: Pane = .general
+    private var selection: Binding<Pane?> {
+        Binding(get: { pane }, set: { if let value = $0 { pane = value } })
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: selection) {
+                ForEach(Pane.groups.indices, id: \.self) { index in
+                    Section {
+                        ForEach(Pane.groups[index]) { pane in
+                            Label {
+                                Text(pane.title)
+                            } icon: {
+                                SettingsIcon(symbol: pane.symbol, color: pane.color)
+                            }
+                            .tag(pane)
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 215, max: 240)
+        } detail: {
+            Group {
+                switch pane {
+                case .general: GeneralPane()
+                case .appearance: AppearancePane()
+                case .behavior: BehaviorPane()
+                case .tabs: TabsPane()
+                case .music: MusicPane()
+                case .calendar: CalendarPane()
+                case .liveActivities: ClosedNotchPane()
+                case .shelf: ShelfPane()
+                case .tools: ToolsPane()
+                case .smartHome: SmartHomeSettings()
+                case .ai: AISettings()
+                case .plugins: PluginsPane()
+                case .permissions: PermissionSettings()
+                case .about: AboutPane()
+                }
+            }
+            .navigationTitle(pane.title)
+        }
+        .frame(width: 780, height: 580)
     }
 }
 
-private struct GeneralSettings: View {
+/// The colored rounded square used for icons in System Settings.
+struct SettingsIcon: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(color.gradient))
+    }
+}
+
+/// A caption below a group of settings.
+private struct Footnote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - General
+
+private struct GeneralPane: View {
     @EnvironmentObject var settings: AppSettings
-    @EnvironmentObject var weather: WeatherService
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var language = AppLanguage.current
     @State private var languageChanged = false
@@ -25,30 +159,14 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker(L("Style"), selection: $settings.panelStyle) {
-                    ForEach(PanelStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                LabeledContent(L("Hover delay")) {
-                    Slider(value: $settings.hoverDelay, in: 0...0.8, step: 0.05)
-                    Text(String(format: "%.2f s", settings.hoverDelay)).monospacedDigit().frame(width: 52)
-                }
-                Toggle(L("Haptic feedback when opening"), isOn: $settings.hapticsEnabled)
-                Picker(L("Shortcut to open the notch"), selection: $settings.hotKey) {
-                    ForEach(HotKeyCombo.allCases) { Text($0.title).tag($0) }
-                }
-            }
-
-            Section(L("Weather")) {
-                TextField(L("City"), text: $settings.weatherCity, prompt: Text("Darmstadt"))
-                    .onSubmit { weather.refresh() }
-                if let current = weather.weather {
-                    Text("\(current.place): \(Int(current.temperature.rounded()))°")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
+                Toggle(L("Launch at login"), isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) {
+                        do {
+                            if launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                        } catch {
+                            launchAtLogin = SMAppService.mainApp.status == .enabled
+                        }
+                    }
                 Picker(L("Language"), selection: $language) {
                     ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
                 }
@@ -63,55 +181,255 @@ private struct GeneralSettings: View {
                         Button(L("Restart Now")) { AppDelegate.relaunch() }
                     }
                 }
-                Toggle(L("Launch at login"), isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) {
-                        do {
-                            if launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        } catch {
-                            launchAtLogin = SMAppService.mainApp.status == .enabled
-                        }
-                    }
             }
-
             Section {
-                HStack {
-                    Text("EasyNotch \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L("Quit EasyNotch")) { NSApp.terminate(nil) }
+                Picker(L("Shortcut to open the notch"), selection: $settings.hotKey) {
+                    ForEach(HotKeyCombo.allCases) { Text($0.title).tag($0) }
                 }
+            } footer: {
+                Footnote(L("From Shortcuts or the terminal: EasyNotch --show <tab>, --hide, --timer <minutes>, --focus."))
             }
         }
         .formStyle(.grouped)
     }
 }
 
-private struct FeatureSettings: View {
+// MARK: - Appearance
+
+private struct AppearancePane: View {
     @EnvironmentObject var settings: AppSettings
-    @EnvironmentObject var calendar: CalendarService
-    @EnvironmentObject var plugins: PluginService
 
     var body: some View {
         Form {
-            Section(L("In the notch")) {
-                Toggle(L("Now Playing"), isOn: $settings.nowPlayingEnabled)
-                Toggle(L("Lyrics"), isOn: $settings.lyricsEnabled)
-                if settings.lyricsEnabled {
-                    Toggle(L("Lyrics in the closed notch"), isOn: $settings.lyricsInClosedNotch)
-                }
-                Toggle(L("Calendar"), isOn: $settings.calendarEnabled)
-                Toggle(L("Reminders"), isOn: $settings.remindersEnabled)
-                if settings.calendarEnabled {
-                    Toggle(L("Next event in the closed notch"), isOn: $settings.nextEventInNotch)
-                    if settings.nextEventInNotch {
-                        Stepper(LF("Show %d minutes before", settings.nextEventLeadMinutes),
-                                value: $settings.nextEventLeadMinutes, in: 1...60)
+            Section(L("Style")) {
+                HStack(spacing: 16) {
+                    ForEach(PanelStyle.allCases) { style in
+                        StyleCard(style: style, selected: settings.panelStyle == style, tint: settings.glassTint)
+                            .onTapGesture { settings.panelStyle = style }
                     }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                if settings.panelStyle == .glass {
+                    LabeledContent(L("Glass tint")) {
+                        HStack {
+                            Image(systemName: "sun.max").foregroundStyle(.secondary)
+                            Slider(value: $settings.glassTint, in: 0...0.6)
+                            Image(systemName: "moon.fill").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Section {
+                Picker(L("Size of the open notch"), selection: $settings.panelSize) {
+                    ForEach(PanelSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Footnote(L("Large shows more of the shelf, clipboard and Smart Home tiles at once."))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// A small picture of the open notch in each style.
+private struct StyleCard: View {
+    let style: PanelStyle
+    let selected: Bool
+    let tint: Double
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack(alignment: .top) {
+                LinearGradient(colors: [.blue, .purple, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+                let shape = UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14, style: .continuous)
+                Group {
+                    if style == .glass {
+                        Color.clear.glassEffect(.regular.tint(.black.opacity(tint)), in: shape)
+                    } else {
+                        shape.fill(.black)
+                    }
+                }
+                .frame(width: 150, height: 62)
+                .overlay(alignment: .top) {
+                    HStack(spacing: 5) {
+                        ForEach(0..<4, id: \.self) { _ in Circle().fill(.white.opacity(0.7)).frame(width: 6, height: 6) }
+                        Spacer()
+                        Capsule().fill(.black).frame(width: 44, height: 12)
+                        Spacer()
+                        Circle().fill(.white.opacity(0.7)).frame(width: 6, height: 6)
+                    }
+                    .padding(.horizontal, 12).padding(.top, 2)
+                }
+                .overlay(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.18))
+                        .frame(width: 126, height: 30).padding(.bottom, 8)
+                }
+            }
+            .frame(width: 190, height: 90)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
+            Text(style.title).font(.callout.weight(selected ? .semibold : .regular))
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Behavior
+
+private struct BehaviorPane: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(L("Open the notch on"), selection: $settings.openMode) {
+                    ForEach(OpenMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                if settings.openMode == .hover {
+                    LabeledContent(L("Hover delay")) {
+                        Slider(value: $settings.hoverDelay, in: 0...0.8, step: 0.05)
+                        Text(String(format: "%.2f s", settings.hoverDelay)).monospacedDigit().frame(width: 52)
+                    }
+                }
+                LabeledContent(L("Close after leaving")) {
+                    Slider(value: $settings.collapseDelay, in: 0.1...2, step: 0.1)
+                    Text(String(format: "%.1f s", settings.collapseDelay)).monospacedDigit().frame(width: 52)
+                }
+                Toggle(L("Haptic feedback when opening"), isOn: $settings.hapticsEnabled)
+            }
+            Section {
+                Toggle(L("Reopen the last tab"), isOn: $settings.rememberLastTab)
+                Toggle(L("Hide while an app is in full screen"), isOn: $settings.hideInFullscreen)
+            } footer: {
+                Footnote(L("Dragging files onto the notch always opens the shelf."))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Tabs
+
+private struct TabsPane: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                List {
+                    ForEach(settings.orderedTabs) { tab in
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                            Image(systemName: tab.symbol).frame(width: 22).foregroundStyle(.secondary)
+                            Text(tab.title)
+                            Spacer()
+                            if tab == .home {
+                                Text(L("Always on")).font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Toggle("", isOn: Binding(get: { settings.isTabEnabled(tab) },
+                                                         set: { settings.setTab(tab, enabled: $0) }))
+                                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .onMove { from, to in
+                        var order = settings.orderedTabs
+                        order.move(fromOffsets: from, toOffset: to)
+                        settings.tabOrder = order.map(\.rawValue)
+                    }
+                }
+                .frame(height: CGFloat(NotchTab.allCases.count) * 34)
+                .scrollDisabled(true)
+            } header: {
+                HStack {
+                    Text(L("Drag to reorder"))
+                    Spacer()
+                    Button(L("Default Order")) { settings.tabOrder = [] }.buttonStyle(.link).font(.caption)
+                }
+            } footer: {
+                Footnote(L("The first five tabs sit left of the camera, the others right of it. Plugins only shows up when the Plugins folder has scripts."))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Closed notch
+
+private struct ClosedNotchPane: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Music: cover and equalizer"), isOn: $settings.nowPlayingEnabled)
+                Toggle(L("Lyrics"), isOn: $settings.lyricsInClosedNotch).disabled(!settings.lyricsEnabled)
+                Toggle(L("Next event"), isOn: $settings.nextEventInNotch).disabled(!settings.calendarEnabled)
                 Toggle(L("Download progress"), isOn: $settings.downloadsEnabled)
-                Toggle(L("Battery and charging"), isOn: $settings.batteryEnabled)
+                Toggle(L("Live captions"), isOn: $settings.captionsInNotch)
+            } header: {
+                Text(L("Next to the camera"))
+            } footer: {
+                Footnote(L("Timers, focus blocks, recordings and dictation always show while they run."))
+            }
+            Section(L("Short hints")) {
                 Toggle(L("Volume and brightness display"), isOn: $settings.hudEnabled)
-                Toggle(L("Hints for microphone, camera and Focus"), isOn: $settings.liveHintsEnabled)
+                Toggle(L("Battery and charging"), isOn: $settings.batteryEnabled)
+                Toggle(L("Microphone, camera, AirPods and Focus"), isOn: $settings.liveHintsEnabled)
+            }
+            Section {
+                Toggle(L("Notifications in the notch (experimental)"), isOn: $settings.notificationsEnabled)
+            } footer: {
+                Footnote(L("Shows banners from WhatsApp, Messages and other apps in the notch and lets you reply while the banner is still on screen. Reads the banners through Accessibility; nothing leaves your Mac."))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Music
+
+private struct MusicPane: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Now Playing"), isOn: $settings.nowPlayingEnabled)
+                Toggle(L("Lyrics"), isOn: $settings.lyricsEnabled)
+                Toggle(L("Lyrics in the closed notch"), isOn: $settings.lyricsInClosedNotch)
+                    .disabled(!settings.lyricsEnabled)
+            } footer: {
+                Footnote(L("Works with Apple Music, Spotify, browsers and every other app that reports what's playing. Lyrics come from LRCLIB."))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Calendar & weather
+
+private struct CalendarPane: View {
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var calendar: CalendarService
+    @EnvironmentObject var weather: WeatherService
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Calendar"), isOn: $settings.calendarEnabled)
+                Toggle(L("Reminders"), isOn: $settings.remindersEnabled)
+                Toggle(L("Next event in the closed notch"), isOn: $settings.nextEventInNotch)
+                    .disabled(!settings.calendarEnabled)
+                if settings.calendarEnabled && settings.nextEventInNotch {
+                    Stepper(LF("Show %d minutes before", settings.nextEventLeadMinutes),
+                            value: $settings.nextEventLeadMinutes, in: 1...60)
+                }
             }
             if settings.calendarEnabled && !calendar.eventCalendars.isEmpty {
                 CalendarPicker(title: L("Calendars"), sources: calendar.eventCalendars)
@@ -119,41 +437,71 @@ private struct FeatureSettings: View {
             if settings.remindersEnabled && !calendar.reminderLists.isEmpty {
                 CalendarPicker(title: L("Reminder lists"), sources: calendar.reminderLists)
             }
-            Section(L("Tabs")) {
-                Toggle(L("File shelf"), isOn: $settings.shelfEnabled)
-                Toggle(L("Clipboard history"), isOn: $settings.clipboardEnabled)
-                if settings.clipboardEnabled {
-                    Stepper(LF("Keep %d items", settings.clipboardLimit), value: $settings.clipboardLimit, in: 10...200, step: 10)
-                    Toggle(L("Skip passwords and API keys"), isOn: $settings.clipboardSkipSecrets)
-                }
-                Toggle(L("Tools (timer, keep awake, system, audio, text, mirror)"), isOn: $settings.toolsEnabled)
-                Toggle(L("Smart Home and widgets"), isOn: $settings.smartEnabled)
-                Toggle(L("Coding agents"), isOn: $settings.agentsEnabled)
-                Toggle(L("AI chat"), isOn: $settings.chatEnabled)
-                Toggle(L("Plugins"), isOn: $settings.pluginsEnabled)
-                if settings.pluginsEnabled {
-                    HStack {
-                        Text(L("Scripts in the Plugins folder become cards in their own tab."))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L("Open Folder")) { NSWorkspace.shared.open(PluginService.folder) }
-                        Button(L("Add Example")) { plugins.createExample() }
-                    }
+            Section(L("Weather")) {
+                TextField(L("City"), text: $settings.weatherCity, prompt: Text("Darmstadt"))
+                    .onSubmit { weather.refresh() }
+                if let current = weather.weather {
+                    LabeledContent(current.place, value: "\(Int(current.temperature.rounded()))°")
                 }
             }
-            Section(L("Focus")) {
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Shelf & clipboard
+
+private struct ShelfPane: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section(L("File shelf")) {
+                Toggle(L("File shelf"), isOn: $settings.shelfEnabled)
+            }
+            Section {
+                Toggle(L("Clipboard history"), isOn: $settings.clipboardEnabled)
+                Stepper(LF("Keep %d items", settings.clipboardLimit), value: $settings.clipboardLimit, in: 10...200, step: 10)
+                    .disabled(!settings.clipboardEnabled)
+                Toggle(L("Skip passwords and API keys"), isOn: $settings.clipboardSkipSecrets)
+                    .disabled(!settings.clipboardEnabled)
+            } header: {
+                Text(L("Clipboard"))
+            } footer: {
+                Footnote(L("Copies from password managers are never stored. With the option above, text that looks like a token or key is skipped too."))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Tools
+
+private struct ToolsPane: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Tools tab"), isOn: $settings.toolsEnabled)
+            }
+            Section(L("Focus timer")) {
                 Stepper(LF("Focus: %d min", settings.focusWorkMinutes), value: $settings.focusWorkMinutes, in: 5...120, step: 5)
                 Stepper(LF("Short break: %d min", settings.focusShortBreakMinutes), value: $settings.focusShortBreakMinutes, in: 1...30)
                 Stepper(LF("Long break: %d min", settings.focusLongBreakMinutes), value: $settings.focusLongBreakMinutes, in: 5...60, step: 5)
                 Stepper(LF("Long break after %d focus blocks", settings.focusSessionsBeforeLongBreak),
                         value: $settings.focusSessionsBeforeLongBreak, in: 2...8)
                 Toggle(L("Start the next block automatically"), isOn: $settings.focusAutoContinue)
-                TextField(L("Shortcut when focus starts"), text: $settings.focusShortcutOn, prompt: Text(L("Name of a shortcut")))
-                TextField(L("Shortcut when focus ends"), text: $settings.focusShortcutOff, prompt: Text(L("Name of a shortcut")))
-                Text(L("Optional: Shortcuts to run, e.g. one that turns on a Focus mode with “Set Focus”."))
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            Section(L("Captions and lectures")) {
+            Section {
+                TextField(L("When focus starts"), text: $settings.focusShortcutOn, prompt: Text(L("Name of a shortcut")))
+                TextField(L("When focus ends"), text: $settings.focusShortcutOff, prompt: Text(L("Name of a shortcut")))
+            } header: {
+                Text(L("Run a shortcut"))
+            } footer: {
+                Footnote(L("Optional: Shortcuts to run, e.g. one that turns on a Focus mode with “Set Focus”."))
+            }
+            Section {
                 Picker(L("Language"), selection: $settings.transcriptionLanguage) {
                     Text(L("System")).tag("")
                     Text("Deutsch").tag("de-DE")
@@ -161,20 +509,107 @@ private struct FeatureSettings: View {
                     Text("English (UK)").tag("en-GB")
                 }
                 Toggle(L("Show captions below the notch"), isOn: $settings.captionsInNotch)
-                HStack {
-                    Text(L("Lectures are saved with transcript in Documents → EasyNotch Recordings."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
+                LabeledContent(L("Lecture recordings")) {
                     Button(L("Open Folder")) { NSWorkspace.shared.open(TranscriptionService.folder) }
                 }
-            }
-            Section {
-                Toggle(L("Notifications in the notch (experimental)"), isOn: $settings.notificationsEnabled)
-                Text(L("Shows banners from WhatsApp, Messages and other apps in the notch and lets you reply while the banner is still on screen. Reads the banners through Accessibility; nothing leaves your Mac."))
-                    .font(.caption).foregroundStyle(.secondary)
+                LabeledContent(L("Screen recordings")) {
+                    Button(L("Open Folder")) { NSWorkspace.shared.open(ScreenRecorder.folder) }
+                }
+            } header: {
+                Text(L("Captions and lectures"))
+            } footer: {
+                Footnote(L("Lectures are saved with transcript in Documents → EasyNotch Recordings."))
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Plugins
+
+private struct PluginsPane: View {
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var plugins: PluginService
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Plugins"), isOn: $settings.pluginsEnabled)
+                HStack {
+                    Button(L("Open Plugins Folder")) { NSWorkspace.shared.open(PluginService.folder) }
+                    Button(L("Add Example")) { plugins.createExample() }
+                    Spacer()
+                    Button(L("Reload")) { plugins.reload() }
+                }
+            } footer: {
+                Footnote(L("Every executable script in the Plugins folder becomes a card in its own tab. It prints JSON with text, values, progress bars, buttons and toggles, or plain text. The refresh interval can be part of the name, e.g. weather.5m.sh."))
+            }
+            if !plugins.plugins.isEmpty {
+                Section(L("Installed")) {
+                    ForEach(plugins.plugins) { plugin in
+                        HStack {
+                            Image(systemName: plugin.symbol).foregroundStyle(.secondary).frame(width: 20)
+                            VStack(alignment: .leading) {
+                                Text(plugin.title)
+                                Text(plugin.url.lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if plugin.error != nil {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                    .help(plugin.error ?? "")
+                            }
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([plugin.url]) } label: {
+                                Image(systemName: "magnifyingglass")
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - About
+
+private struct AboutPane: View {
+    @EnvironmentObject var settings: AppSettings
+    @State private var confirmReset = false
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+                    Text("EasyNotch").font(.title2.weight(.semibold))
+                    Text(LF("Version %@", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Button(L("GitHub")) { NSWorkspace.shared.open(URL(string: "https://github.com/lucal2211/EasyNotch")!) }
+                        Button(L("Releases")) { NSWorkspace.shared.open(URL(string: "https://github.com/lucal2211/EasyNotch/releases")!) }
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+            Section {
+                LabeledContent(L("Reset all settings")) {
+                    Button(L("Reset…"), role: .destructive) { confirmReset = true }
+                }
+                LabeledContent(L("Quit EasyNotch")) {
+                    Button(L("Quit")) { NSApp.terminate(nil) }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .alert(L("Reset all settings?"), isPresented: $confirmReset) {
+            Button(L("Reset"), role: .destructive) { settings.resetAll() }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("EasyNotch restarts with its default settings. Shelf, notes, API keys and tokens are kept."))
+        }
     }
 }
 
@@ -217,6 +652,10 @@ private struct AISettings: View {
                 }
             }
 
+            Section {
+                Toggle(L("Coding agents tab"), isOn: $settings.agentsEnabled)
+                Toggle(L("AI chat tab"), isOn: $settings.chatEnabled)
+            }
             Section(L("AI chat")) {
                 SecureField(L("Anthropic API key"), text: $apiKey)
                     .onSubmit { Keychain.write(apiKey, account: ChatService.keychainAccount) }
@@ -242,42 +681,74 @@ private struct AISettings: View {
 private struct PermissionSettings: View {
     @EnvironmentObject var calendar: CalendarService
     @State private var accessibility = Permissions.hasAccessibility
+    @State private var screen = Permissions.hasScreenRecording
+    @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+    @State private var fullDisk = Permissions.hasFullDiskAccess
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
-            Section {
-                permissionRow(L("Accessibility"),
-                              L("Needed for the volume/brightness display and notifications."),
-                              granted: accessibility) {
+            Section(L("Needed")) {
+                row("accessibility", .blue, L("Accessibility"),
+                    L("Volume and brightness display, notifications."), granted: accessibility) {
                     Permissions.requestAccessibility()
                     Permissions.openAccessibilitySettings()
                 }
-                permissionRow(L("Calendar"), L("Needed to show your upcoming events."),
-                              granted: calendar.status == .fullAccess) {
+                row("calendar", .red, L("Calendar & Reminders"), L("Your next events and open reminders."),
+                    granted: calendar.status == .fullAccess) {
                     if calendar.status == .notDetermined { calendar.requestAccess() } else { Permissions.openCalendarSettings() }
                 }
             }
+            Section(L("Only for some tools")) {
+                row("rectangle.dashed.badge.record", .purple, L("Screen Recording"),
+                    L("Screen recordings and copying text from the screen."), granted: screen) {
+                    Permissions.requestScreenRecording()
+                }
+                row("mic.fill", .orange, L("Microphone"), L("Dictation, captions and lectures from the microphone."),
+                    granted: microphone == .authorized) {
+                    if microphone == .notDetermined {
+                        AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                    } else {
+                        Permissions.openMicrophoneSettings()
+                    }
+                }
+                row("speaker.wave.2.fill", .pink, L("System Audio Recording"),
+                    L("Volume per app, captions and lectures from Mac audio. macOS asks the first time you use them."),
+                    granted: nil) {
+                    Permissions.openAudioCaptureSettings()
+                }
+                row("internaldrive.fill", .gray, L("Full Disk Access"), L("Shows your Focus mode in the notch."),
+                    granted: fullDisk) {
+                    Permissions.openFullDiskAccessSettings()
+                }
+            }
             Section {
-                Text(L("EasyNotch is not signed by Apple. After installing a new version, remove EasyNotch under Accessibility and add it again."))
-                    .font(.caption).foregroundStyle(.secondary)
+                Footnote(L("EasyNotch is not signed by Apple. After installing a new version, remove EasyNotch under Accessibility and add it again."))
             }
         }
         .formStyle(.grouped)
-        .onReceive(timer) { _ in accessibility = Permissions.hasAccessibility }
+        .onReceive(timer) { _ in
+            accessibility = Permissions.hasAccessibility
+            screen = Permissions.hasScreenRecording
+            microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+            fullDisk = Permissions.hasFullDiskAccess
+        }
     }
 
-    private func permissionRow(_ title: String, _ detail: String, granted: Bool, action: @escaping () -> Void) -> some View {
-        HStack {
-            VStack(alignment: .leading) {
+    /// `granted == nil` means macOS offers no way to check.
+    private func row(_ symbol: String, _ color: Color, _ title: String, _ detail: String,
+                     granted: Bool?, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            SettingsIcon(symbol: symbol, color: color)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if granted {
+            if granted == true {
                 Label(L("Allowed"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Button(L("Allow…"), action: action)
+                Button(granted == nil ? L("Open Settings") : L("Allow…"), action: action)
             }
         }
     }
@@ -292,6 +763,9 @@ private struct SmartHomeSettings: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle(L("Smart Home tab"), isOn: $settings.smartEnabled)
+            }
             Section("Home Assistant") {
                 TextField(L("Address"), text: $settings.homeAssistantURL, prompt: Text("http://homeassistant.local:8123"))
                 SecureField(L("Long-lived access token"), text: $token)

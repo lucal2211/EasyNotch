@@ -16,7 +16,7 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Clipboard history** | The last copied texts, images and files; click to copy again. Copies from password managers and anything that looks like a password, token or API key are skipped. |
 | **Volume & brightness** | Replaces the macOS HUD with a display in the notch. |
 | **Live hints** | Charger, AirPods, low battery, microphone and camera turning on, Focus mode. |
-| **Calendar, reminders & weather** | Your next events, open reminders to check off, today's weather (Open-Meteo). Choose which calendars and lists appear. Shortly before an event it shows up in the closed notch ("Lecture · in 8 min"). |
+| **Calendar, reminders & weather** | Your next events with a Join button for Zoom, Meet, Teams and Webex, open reminders to check off, today's weather (Open-Meteo). Choose which calendars and lists appear. Shortly before an event it shows up in the closed notch ("Lecture · in 8 min"). |
 | **Downloads** | Progress of downloads into ~/Downloads in the closed notch. |
 | **Tools** | Timer and stopwatch, Pomodoro focus timer (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
 | **Recording** | Screen recording (lands on the shelf), **live captions** for the microphone or anything the Mac plays, and **lecture recording** with transcript and an AI summary (with your API key, or copied into the Claude app to use your subscription). Everything is transcribed on the Mac. |
@@ -27,6 +27,7 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Usage limits** | Codex 5-hour and weekly limits, Claude Code token usage. |
 | **AI chat** | Ask Claude straight from the notch (your own Anthropic API key). |
 | **Shortcut & command line** | Open the notch with a global shortcut (default ⌃⌥ Space). `EasyNotch --show <tab>` (or `tools/<section>`), `--hide`, `--timer <minutes>` and `--focus [stop]` work from Shortcuts or the terminal. |
+| **Settings** | System Settings–style window: Liquid Glass or black with adjustable tint, three panel sizes, open on hover or click, close delay, hide in full screen, reorder and hide tabs, and a permissions overview. |
 | **English & German** | Follows the system language, switchable in Settings. |
 
 ## Installation

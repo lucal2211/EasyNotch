@@ -368,7 +368,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #endif
             let window = NSWindow(contentViewController: NSHostingController(rootView: content))
             window.title = L("EasyNotch Settings")
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.toolbarStyle = .unified
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window

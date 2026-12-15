@@ -89,7 +89,7 @@ final class NotchViewModel: ObservableObject {
 
     private var activityWork: DispatchWorkItem?
 
-    static let expandedSize = CGSize(width: 700, height: 262)
+    static var expandedSize: CGSize { AppSettings.shared.panelSize.size }
     static let windowSize = CGSize(width: 800, height: 360)
     static let wingWidth: CGFloat = 76
 
@@ -164,6 +164,7 @@ final class NotchViewModel: ObservableObject {
         if value && AppSettings.shared.hapticsEnabled {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
+        if value && !AppSettings.shared.rememberLastTab { tab = .home }
         withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
             isExpanded = value
             if !value { isPinned = false }

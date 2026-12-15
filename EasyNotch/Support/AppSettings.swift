@@ -8,6 +8,31 @@ enum PanelStyle: String, CaseIterable, Identifiable {
     var title: String { self == .black ? L("Black") : L("Liquid Glass") }
 }
 
+enum PanelSize: String, CaseIterable, Identifiable {
+    case compact, standard, large
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .compact: return L("Compact")
+        case .standard: return L("Standard")
+        case .large: return L("Large")
+        }
+    }
+    var size: CGSize {
+        switch self {
+        case .compact: return CGSize(width: 640, height: 240)
+        case .standard: return CGSize(width: 700, height: 262)
+        case .large: return CGSize(width: 770, height: 300)
+        }
+    }
+}
+
+enum OpenMode: String, CaseIterable, Identifiable {
+    case hover, click
+    var id: String { rawValue }
+    var title: String { self == .hover ? L("Hover") : L("Click") }
+}
+
 /// All user settings, persisted in UserDefaults.
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
@@ -63,6 +88,16 @@ final class AppSettings: ObservableObject {
     @Published var captionsInNotch: Bool { didSet { save(captionsInNotch, "captionsInNotch") } }
     @Published var pluginsEnabled: Bool { didSet { save(pluginsEnabled, "pluginsEnabled") } }
 
+    // Settings overhaul
+    @Published var glassTint: Double { didSet { save(glassTint, "glassTint") } }
+    @Published var panelSize: PanelSize { didSet { save(panelSize.rawValue, "panelSize") } }
+    @Published var openMode: OpenMode { didSet { save(openMode.rawValue, "openMode") } }
+    @Published var collapseDelay: Double { didSet { save(collapseDelay, "collapseDelay") } }
+    @Published var hideInFullscreen: Bool { didSet { save(hideInFullscreen, "hideInFullscreen") } }
+    @Published var rememberLastTab: Bool { didSet { save(rememberLastTab, "rememberLastTab") } }
+    /// Tab order as raw values; tabs missing here keep their default position at the end.
+    @Published var tabOrder: [String] { didSet { save(tabOrder, "tabOrder") } }
+
     /// Calendars and reminder lists the user switched off. Stored as exclusions so new calendars show up by default.
     @Published var hiddenCalendars: Set<String> { didSet { save(Array(hiddenCalendars), "hiddenCalendars") } }
 
@@ -99,6 +134,13 @@ final class AppSettings: ObservableObject {
         homeAssistantURL = defaults.string(forKey: "homeAssistantURL") ?? ""
         homeAssistantEntities = defaults.string(forKey: "homeAssistantEntities") ?? ""
         hiddenCalendars = Set(defaults.stringArray(forKey: "hiddenCalendars") ?? [])
+        glassTint = defaults.object(forKey: "glassTint") as? Double ?? 0.18
+        panelSize = PanelSize(rawValue: defaults.string(forKey: "panelSize") ?? "") ?? .standard
+        openMode = OpenMode(rawValue: defaults.string(forKey: "openMode") ?? "") ?? .hover
+        collapseDelay = defaults.object(forKey: "collapseDelay") as? Double ?? 0.3
+        hideInFullscreen = defaults.object(forKey: "hideInFullscreen") as? Bool ?? true
+        rememberLastTab = defaults.object(forKey: "rememberLastTab") as? Bool ?? true
+        tabOrder = defaults.stringArray(forKey: "tabOrder") ?? []
 
         func int(_ key: String, _ fallback: Int) -> Int { defaults.object(forKey: key) as? Int ?? fallback }
         focusWorkMinutes = int("focusWorkMinutes", 25)
@@ -120,5 +162,45 @@ final class AppSettings: ObservableObject {
 
     private func save(_ value: Any, _ key: String) {
         defaults.set(value, forKey: key)
+    }
+}
+
+extension AppSettings {
+    /// All tabs in the user's order.
+    var orderedTabs: [NotchTab] {
+        let saved = tabOrder.compactMap(NotchTab.init(rawValue:))
+        return saved + NotchTab.allCases.filter { !saved.contains($0) }
+    }
+
+    func isTabEnabled(_ tab: NotchTab) -> Bool {
+        switch tab {
+        case .home: return true
+        case .shelf: return shelfEnabled
+        case .clipboard: return clipboardEnabled
+        case .tools: return toolsEnabled
+        case .smart: return smartEnabled
+        case .plugins: return pluginsEnabled
+        case .agents: return agentsEnabled
+        case .chat: return chatEnabled
+        }
+    }
+
+    func setTab(_ tab: NotchTab, enabled: Bool) {
+        switch tab {
+        case .home: break
+        case .shelf: shelfEnabled = enabled
+        case .clipboard: clipboardEnabled = enabled
+        case .tools: toolsEnabled = enabled
+        case .smart: smartEnabled = enabled
+        case .plugins: pluginsEnabled = enabled
+        case .agents: agentsEnabled = enabled
+        case .chat: chatEnabled = enabled
+        }
+    }
+
+    /// Restores every setting to its default.
+    func resetAll() {
+        if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        AppDelegate.relaunch()
     }
 }

@@ -12,6 +12,21 @@ final class CalendarService: ObservableObject {
         let isAllDay: Bool
         let color: NSColor
         var location: String? = nil
+        /// Zoom, Meet, Teams or Webex link found in the event.
+        var meetingURL: URL? = nil
+    }
+
+    private static let meetingPattern = try? NSRegularExpression(
+        pattern: #"https://([a-z0-9-]+\.)?(zoom\.us/(j|my|w)/|meet\.google\.com/|teams\.microsoft\.com/l/meetup-join/|teams\.live\.com/meet/|[a-z0-9-]+\.webex\.com/)[^\s<>"]*"#,
+        options: [.caseInsensitive])
+
+    /// The first video call link in the event's URL, location or notes.
+    static func meetingLink(in event: EKEvent) -> URL? {
+        let text = [event.url?.absoluteString, event.location, event.notes].compactMap { $0 }.joined(separator: "\n")
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = meetingPattern?.firstMatch(in: text, range: range),
+              let swiftRange = Range(match.range, in: text) else { return nil }
+        return URL(string: String(text[swiftRange]))
     }
 
     struct Reminder: Identifiable, Equatable {
@@ -160,7 +175,8 @@ final class CalendarService: ObservableObject {
                       end: event.endDate,
                       isAllDay: event.isAllDay,
                       color: event.calendar.color ?? .systemBlue,
-                      location: event.location?.components(separatedBy: .newlines).first)
+                      location: event.location?.components(separatedBy: .newlines).first,
+                      meetingURL: Self.meetingLink(in: event))
             }
     }
 

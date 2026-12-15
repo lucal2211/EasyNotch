@@ -82,6 +82,16 @@ final class NotchPanelController {
     private func tick() {
         guard screen != nil else { return }
         let mouse = NSEvent.mouseLocation
+        // Out of the way while an app is in full screen on this display
+        updateFullscreen()
+        if hiddenForFullscreen && !viewModel.isExpanded {
+            if panel.alphaValue != 0 { panel.alphaValue = 0 }
+            panel.ignoresMouseEvents = true
+            hoverStart = nil
+            return
+        }
+        if panel.alphaValue != 1 { panel.alphaValue = 1 }
+
         let rect = shapeRect()
         // A little slack so the notch is easy to hit and doesn't flicker at the edge
         let hotRect = viewModel.isExpanded ? rect.insetBy(dx: -12, dy: -14) : rect.insetBy(dx: -10, dy: -6)
@@ -108,6 +118,10 @@ final class NotchPanelController {
                     viewModel.setExpanded(true)
                     return
                 }
+                if AppSettings.shared.openMode == .click {
+                    if NSEvent.pressedMouseButtons & 1 == 1 { viewModel.setExpanded(true) }
+                    return
+                }
                 if hoverStart == nil { hoverStart = Date() }
                 if let start = hoverStart, Date().timeIntervalSince(start) >= AppSettings.shared.hoverDelay {
                     viewModel.setExpanded(true)
@@ -117,10 +131,38 @@ final class NotchPanelController {
             hoverStart = nil
             guard viewModel.isExpanded, !viewModel.isPinned else { return }
             if outsideSince == nil { outsideSince = Date() }
-            if let since = outsideSince, Date().timeIntervalSince(since) > 0.3 {
+            if let since = outsideSince, Date().timeIntervalSince(since) > AppSettings.shared.collapseDelay {
                 viewModel.setExpanded(false)
                 giveUpKeyFocus()
             }
+        }
+    }
+
+    private var lastFullscreenCheck = Date.distantPast
+    private var hiddenForFullscreen = false
+
+    /// True when the frontmost app has a window covering the whole notch screen (full screen).
+    /// Window bounds and owners are readable without the screen recording permission.
+    private func updateFullscreen() {
+        guard Date().timeIntervalSince(lastFullscreenCheck) > 1 else { return }
+        lastFullscreenCheck = Date()
+        guard AppSettings.shared.hideInFullscreen, let screen,
+              let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            hiddenForFullscreen = false
+            return
+        }
+        let mainHeight = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+        let target = CGRect(x: screen.frame.minX, y: mainHeight - screen.frame.maxY,
+                            width: screen.frame.width, height: screen.frame.height)
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        hiddenForFullscreen = windows.contains { info in
+            guard info[kCGWindowOwnerPID as String] as? pid_t == front.processIdentifier,
+                  info[kCGWindowLayer as String] as? Int == 0,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
+            return rect.equalTo(target)
         }
     }
 

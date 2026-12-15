@@ -9,17 +9,9 @@ struct ExpandedNotchView: View {
     @EnvironmentObject var plugins: PluginService
 
     private var tabs: [NotchTab] {
-        NotchTab.allCases.filter { tab in
-            switch tab {
-            case .home: return true
-            case .shelf: return settings.shelfEnabled
-            case .clipboard: return settings.clipboardEnabled
-            case .tools: return settings.toolsEnabled
-            case .smart: return settings.smartEnabled
-            case .plugins: return settings.pluginsEnabled && !plugins.plugins.isEmpty
-            case .agents: return settings.agentsEnabled
-            case .chat: return settings.chatEnabled
-            }
+        settings.orderedTabs.filter { tab in
+            guard settings.isTabEnabled(tab) else { return false }
+            return tab != .plugins || !plugins.plugins.isEmpty
         }
     }
 
@@ -416,6 +408,14 @@ struct CalendarPanel: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(event.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
                             Text(timeText(event)).font(.system(size: 10)).foregroundStyle(Color.notchSecondary)
+                        }
+                        Spacer(minLength: 4)
+                        if let meeting = event.meetingURL {
+                            Button { NSWorkspace.shared.open(meeting) } label: {
+                                Label(L("Join"), systemImage: "video.fill").labelStyle(.titleAndIcon)
+                            }
+                            .buttonStyle(.glassProminent).tint(.green).controlSize(.mini)
+                            .help(meeting.host ?? "")
                         }
                     }
                 }

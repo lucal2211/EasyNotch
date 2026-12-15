@@ -51,7 +51,7 @@ struct NotchRootView: View {
         if settings.panelStyle == .glass && (viewModel.isExpanded || isCard) {
             ZStack(alignment: .top) {
                 Color.clear
-                    .glassEffect(.regular.tint(.black.opacity(0.18)), in: shape)
+                    .glassEffect(.regular.tint(.black.opacity(settings.glassTint)), in: shape)
                 // While music plays, the panel picks up a glow from the album cover
                 if viewModel.isExpanded, let accent = nowPlaying.track?.accent, nowPlaying.track?.isPlaying == true {
                     RadialGradient(colors: [Color(nsColor: accent).opacity(0.35), .clear],
