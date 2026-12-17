@@ -1,5 +1,5 @@
 import AppKit
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreAudio
 import Speech
 import Combine
@@ -7,7 +7,7 @@ import Combine
 /// Live captions and lecture recording. Audio comes from the microphone or from what the Mac
 /// plays (a system audio tap) and is transcribed on this Mac with SpeechAnalyzer.
 /// Lecture mode also saves the audio (.m4a) and the transcript (.txt).
-final class TranscriptionService: ObservableObject {
+final class TranscriptionService: ObservableObject, @unchecked Sendable {
     enum Source: String, CaseIterable, Identifiable {
         case microphone, system
         var id: String { rawValue }

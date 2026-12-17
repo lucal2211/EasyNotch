@@ -7,7 +7,7 @@ import Combine
 /// status and control of my own game servers.
 /// - Minecraft: status through the server list ping, start/stop/restart/backup through Crafty Controller.
 /// - ARK: Survival Ascended: status, players, save and stop through RCON.
-final class GameServerService: ObservableObject {
+final class GameServerService: ObservableObject, @unchecked Sendable {
     struct Server: Identifiable, Codable, Equatable {
         enum Kind: String, Codable, CaseIterable, Identifiable {
             case minecraft, ark
@@ -305,15 +305,9 @@ final class TCPClient: @unchecked Sendable {
     }
 
     func connect(timeout: TimeInterval) async throws {
-        let lock = NSLock()
-        var done = false
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            func finish(_ result: Result<Void, Error>) {
-                lock.lock(); defer { lock.unlock() }
-                guard !done else { return }
-                done = true
-                continuation.resume(with: result)
-            }
+            let once = ResumeOnce(continuation)
+            let finish: @Sendable (Result<Void, Error>) -> Void = { once.resume($0) }
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready: finish(.success(()))
@@ -373,6 +367,22 @@ final class TCPClient: @unchecked Sendable {
     }
 
     func close() { connection.cancel() }
+}
+
+/// Resumes a continuation only the first time (connection state and timeout race).
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(_ continuation: CheckedContinuation<Void, Error>) { self.continuation = continuation }
+
+    func resume(_ result: Result<Void, Error>) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume(with: result)
+    }
 }
 
 private extension Data {

@@ -109,7 +109,7 @@ enum CoreAudioUtil {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, into value: inout T) throws {
+    static func read<T: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, into value: inout T) throws {
         var address = address(selector)
         var size = UInt32(MemoryLayout<T>.size)
         let status = AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)

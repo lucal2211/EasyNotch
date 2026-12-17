@@ -3,7 +3,7 @@ import SwiftUI
 /// Building blocks of the Home tab. Which ones appear, and in which order, is set in
 /// Settings → Tabs. The music player takes the free space, the others have a fixed width.
 enum HomeModule: String, CaseIterable, Identifiable {
-    case music, calendar, todos, focus, system
+    case music, calendar, todos, focus, system, devices
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .todos: return L("To-dos")
         case .focus: return L("Focus")
         case .system: return L("System")
+        case .devices: return L("Devices")
         }
     }
 
@@ -24,6 +25,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .todos: return "checklist"
         case .focus: return "brain.head.profile"
         case .system: return "cpu"
+        case .devices: return "airpodspro"
         }
     }
 
@@ -34,6 +36,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .todos: return 210
         case .focus: return 150
         case .system: return 170
+        case .devices: return 200
         }
     }
 
@@ -107,6 +110,7 @@ struct HomeView: View {
         case .todos: TodoModule()
         case .focus: FocusModule()
         case .system: SystemModule()
+        case .devices: DevicesModule()
         }
     }
 }
@@ -267,5 +271,57 @@ struct SystemModule: View {
             }
             LevelBar(value: value, tint: value > 0.85 ? .red : .white)
         }
+    }
+}
+
+// MARK: - Devices
+
+struct DevicesModule: View {
+    @EnvironmentObject var batteries: DeviceBatteryService
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L("Devices")).font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if batteries.isLoading { ProgressView().controlSize(.mini) }
+            }
+            if batteries.devices.isEmpty && !batteries.isLoading {
+                Text(L("No Bluetooth devices with a battery connected."))
+                    .font(.system(size: 11)).foregroundStyle(Color.notchTertiary)
+            }
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(batteries.devices) { device in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Image(systemName: device.symbol).font(.system(size: 12)).frame(width: 18)
+                                Text(device.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                            }
+                            HStack(spacing: 8) {
+                                ForEach(device.levels, id: \.self) { level in
+                                    HStack(spacing: 3) {
+                                        if !level.label.isEmpty {
+                                            Text(level.label).font(.system(size: 9)).foregroundStyle(Color.notchTertiary)
+                                        }
+                                        Text("\(level.percent)%")
+                                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                            .foregroundStyle(level.percent <= 15 ? .red : .white)
+                                    }
+                                }
+                            }
+                            .padding(.leading, 24)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .notchCard(settings.panelStyle)
+        .onAppear { batteries.start() }
+        .onDisappear { batteries.stop() }
+        .onTapGesture { batteries.refresh() }
     }
 }

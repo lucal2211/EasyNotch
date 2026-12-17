@@ -60,7 +60,7 @@ final class ShelfStore: ObservableObject {
                 self.add(results)
             } catch {
                 self.message = error.localizedDescription
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.message = nil }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.message = nil }
             }
             self.isConverting = false
         }

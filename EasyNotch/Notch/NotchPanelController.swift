@@ -53,10 +53,29 @@ final class NotchPanelController {
             self?.reposition()
         }
 
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        schedulePolling(fast: true)
+    }
+
+    /// 30 Hz while the pointer is near the notch (smooth hover), 5 Hz otherwise to save energy.
+    private var pollsFast = true
+
+    private func schedulePolling(fast: Bool) {
+        pollsFast = fast
+        pollTimer?.invalidate()
+        let timer = Timer(timeInterval: fast ? 1.0 / 30.0 : 1.0 / 5.0, repeats: true) { [weak self] _ in
             self?.tick()
         }
-        RunLoop.main.add(pollTimer!, forMode: .common)
+        timer.tolerance = fast ? 0.005 : 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
+    }
+
+    /// Whether the pointer is close enough to the top of the notch screen to need fast polling.
+    private func pointerNearNotch(_ mouse: NSPoint) -> Bool {
+        guard let screen else { return true }
+        return viewModel.isExpanded || viewModel.isDropTargeted
+            || (mouse.y > screen.frame.maxY - 160 && abs(mouse.x - screen.frame.midX) < 520
+                && NSMouseInRect(mouse, screen.frame.insetBy(dx: 0, dy: -2), false))
     }
 
     private var screen: NSScreen? { NSScreen.notchScreen }
@@ -84,6 +103,8 @@ final class NotchPanelController {
     private func tick() {
         guard screen != nil else { return }
         let mouse = NSEvent.mouseLocation
+        let near = pointerNearNotch(mouse)
+        if near != pollsFast { schedulePolling(fast: near) }
         // Follow the pointer (or a changed setting) to another display
         if let current = screen, current != placedOn {
             placedOn = current

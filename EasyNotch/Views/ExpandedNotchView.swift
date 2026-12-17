@@ -102,6 +102,7 @@ struct ExpandedNotchView: View {
                             .font(.system(size: 14))
                             .foregroundStyle(power.level <= 20 && !power.isOnAC ? .red : .white)
                     }
+                    .help(power.remainingText ?? "")
                 }
                 Button { actions.openSettings() } label: {
                     Image(systemName: "gearshape.fill").font(.system(size: 12))
@@ -308,6 +309,12 @@ struct CalendarPanel: View {
     @EnvironmentObject var weather: WeatherService
     @EnvironmentObject var settings: AppSettings
     @AppStorage("homePanelMode") private var mode: Mode = .events
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var actions: NotchActions
+    @State private var adding = false
+    @State private var draft = ""
+    @State private var feedback: String?
+    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -333,11 +340,41 @@ struct CalendarPanel: View {
                 }
             }
 
-            if settings.remindersEnabled {
-                HStack(spacing: 4) {
+            HStack(spacing: 4) {
+                if settings.remindersEnabled {
                     modeButton(.events, L("Events"))
                     modeButton(.reminders, L("Reminders"))
                 }
+                Spacer(minLength: 0)
+                Button {
+                    adding.toggle()
+                    if adding { beginTyping() }
+                } label: {
+                    Image(systemName: adding ? "xmark.circle.fill" : "plus.circle.fill")
+                        .font(.system(size: 13)).foregroundStyle(Color.notchSecondary)
+                }
+                .buttonStyle(.plain)
+                .help(L("Quick add"))
+            }
+
+            if adding {
+                TextField(mode == .reminders ? L("Tomorrow 9:00 call dentist") : L("Fri 14:00 study group"), text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.1)))
+                    .focused($typing)
+                    .simultaneousGesture(TapGesture().onEnded { beginTyping() })
+                    .onSubmit { addDraft() }
+                if !draft.isEmpty {
+                    let entry = CalendarService.parse(draft)
+                    Text(entry.date.map { "→ \(entry.title) · \($0.formatted(date: .abbreviated, time: entry.hasTime ? .shortened : .omitted))" }
+                         ?? "→ \(entry.title)")
+                        .font(.system(size: 10)).foregroundStyle(Color.notchSecondary).lineLimit(1)
+                }
+            }
+            if let feedback {
+                Text(feedback).font(.system(size: 10, weight: .medium)).foregroundStyle(.green).lineLimit(1)
             }
 
             if mode == .reminders && settings.remindersEnabled {
@@ -351,6 +388,26 @@ struct CalendarPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .notchCard(settings.panelStyle)
         .onAppear { if mode == .reminders { calendar.loadReminders() } }
+    }
+
+    private func beginTyping() {
+        viewModel.isPinned = true
+        actions.makeKey()
+        typing = true
+    }
+
+    private func addDraft() {
+        guard !draft.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        do {
+            let text = try calendar.quickAdd(draft, asReminder: mode == .reminders && settings.remindersEnabled)
+            feedback = "✓ " + text
+            draft = ""
+            adding = false
+            viewModel.isPinned = false
+        } catch {
+            feedback = error.localizedDescription
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { feedback = nil }
     }
 
     private func modeButton(_ value: Mode, _ title: String) -> some View {
@@ -379,7 +436,7 @@ struct CalendarPanel: View {
                 .font(.system(size: 12)).foregroundStyle(Color.notchSecondary)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(calendar.events.prefix(3)) { event in
+                ForEach(calendar.events.prefix(adding ? 2 : 3)) { event in
                     HStack(spacing: 8) {
                         Capsule().fill(Color(nsColor: event.color)).frame(width: 3, height: 26)
                         VStack(alignment: .leading, spacing: 1) {

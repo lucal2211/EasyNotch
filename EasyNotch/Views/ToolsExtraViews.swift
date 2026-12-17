@@ -311,6 +311,7 @@ struct AppVolumeList: View {
             }
         }
         .onAppear { appVolume.start() }
+        .onDisappear { appVolume.stopIfIdle() }
     }
 }
 
@@ -429,5 +430,52 @@ struct CalculatorPanel: View {
         if history.count > 3 { history.removeLast() }
         copied = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+    }
+}
+
+// MARK: - Quick toggles
+
+struct TogglesPanel: View {
+    @EnvironmentObject var toggles: QuickToggles
+    @EnvironmentObject var settings: AppSettings
+    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 8)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(QuickToggles.Toggle.allCases) { item in
+                    let on = toggles.isOn(item)
+                    Button { toggles.toggle(item) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Image(systemName: item.symbol(on: on))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(on ? Color.black : Color.white)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(on ? Color.white : Color.white.opacity(0.12)))
+                            Text(item.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                            Text(on ? L("On") : L("Off")).font(.system(size: 10)).foregroundStyle(Color.notchSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(9)
+                        .notchCard(settings.panelStyle, radius: 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach(QuickToggles.Action.allCases) { action in
+                    Button { toggles.perform(action) } label: {
+                        Label(action.title, systemImage: action.symbol)
+                    }
+                }
+                Spacer()
+                if let message = toggles.message {
+                    Text(message).font(.system(size: 10)).foregroundStyle(Color.notchSecondary).lineLimit(1)
+                }
+            }
+            .buttonStyle(.glass).controlSize(.small)
+        }
+        .onAppear { toggles.refresh() }
     }
 }

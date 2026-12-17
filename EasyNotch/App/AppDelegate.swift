@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let homeShortcuts = HomeShortcutsService()
     private let todos = TodoStore()
     private let screenshots = ScreenshotWatcher()
+    private let toggles = QuickToggles()
+    private let batteries = DeviceBatteryService()
     #if PERSONAL
     private let gameServers = GameServerService()
     #endif
@@ -85,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(plugins)
             .environmentObject(homeShortcuts)
             .environmentObject(todos)
+            .environmentObject(toggles)
+            .environmentObject(batteries)
         #if PERSONAL
         let root = AnyView(base.environmentObject(gameServers))
         #else
@@ -193,6 +197,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// What the closed notch shows when no live activity is running.
     private func updatePersistent() {
+        // EasyNotch's own microphone use shouldn't trigger the "microphone on" hint
+        deviceActivity.ownMicrophoneUse = dictation.isRecording
+            || (transcription.isRunning && transcription.source == .microphone)
+            || (recorder.isRecording && settings.screenRecordMicrophone)
+
         let new: PersistentActivity?
         if recorder.isRecording {
             new = .screenRecording
@@ -323,9 +332,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, self.settings.batteryEnabled else { return }
             self.viewModel.show(.hint(symbol: level <= 10 ? "battery.0percent" : "battery.25percent",
                                       text: "\(level) %", tint: .red), for: 4)
-        }
-        dictation.onRecordingChange = { [weak self] recording in
-            self?.deviceActivity.ownMicrophoneUse = recording
         }
         deviceActivity.onEvent = { [weak self] event in
             guard let self, self.settings.liveHintsEnabled, !self.viewModel.isExpanded else { return }

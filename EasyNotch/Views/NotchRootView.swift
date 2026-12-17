@@ -7,6 +7,7 @@ struct NotchRootView: View {
     @EnvironmentObject var nowPlaying: NowPlayingService
     @EnvironmentObject var shelf: ShelfStore
     @EnvironmentObject var actions: NotchActions
+    @State private var dropZone: DropZone = .shelf
 
     var body: some View {
         let size = viewModel.currentSize()
@@ -22,10 +23,19 @@ struct NotchRootView: View {
             content
                 .frame(width: size.width, height: size.height, alignment: .top)
                 .clipShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
+
+            if viewModel.isExpanded && viewModel.isDropTargeted && settings.shelfEnabled {
+                DropZonesView(zone: dropZone, notchHeight: viewModel.notchSize.height)
+                    .frame(width: size.width, height: size.height)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
         }
         .frame(width: size.width, height: size.height)
         .contentShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
-        .onDrop(of: [UTType.fileURL], isTargeted: $viewModel.isDropTargeted, perform: handleDrop)
+        .onDrop(of: [UTType.fileURL], delegate: NotchDropDelegate(
+            width: size.width, isTargeted: $viewModel.isDropTargeted, zone: $dropZone, perform: handleDrop))
+        .animation(.easeOut(duration: 0.15), value: viewModel.isDropTargeted)
         .contextMenu {
             Button(L("Settings…")) { actions.openSettings() }
             Divider()
@@ -80,17 +90,97 @@ struct NotchRootView: View {
         }
     }
 
-    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+    private func handleDrop(_ providers: [NSItemProvider], zone: DropZone) -> Bool {
         guard settings.shelfEnabled else { return false }
+        let group = DispatchGroup()
+        var urls: [URL] = []
+        let lock = NSLock()
         for provider in providers {
+            group.enter()
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                DispatchQueue.main.async { shelf.add([url]) }
+                if let url { lock.lock(); urls.append(url); lock.unlock() }
+                group.leave()
             }
         }
-        viewModel.tab = .shelf
-        viewModel.setExpanded(true)
+        group.notify(queue: .main) {
+            switch zone {
+            case .shelf:
+                shelf.add(urls)
+            case .airDrop:
+                NSSharingService(named: .sendViaAirDrop)?.perform(withItems: urls)
+            }
+        }
+        if zone == .shelf {
+            viewModel.tab = .shelf
+            viewModel.setExpanded(true)
+        }
         return true
+    }
+}
+
+// MARK: - Drop zones
+
+enum DropZone { case shelf, airDrop }
+
+/// Files dragged onto the open notch: the right third sends them with AirDrop,
+/// the rest puts them on the shelf.
+struct NotchDropDelegate: DropDelegate {
+    let width: CGFloat
+    @Binding var isTargeted: Bool
+    @Binding var zone: DropZone
+    let perform: ([NSItemProvider], DropZone) -> Bool
+
+    private func zone(at location: CGPoint) -> DropZone {
+        location.x > width * 0.66 ? .airDrop : .shelf
+    }
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
+    func dropEntered(info: DropInfo) { isTargeted = true; zone = zone(at: info.location) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let current = zone(at: info.location)
+        if current != zone { zone = current }
+        return DropProposal(operation: .copy)
+    }
+    func dropExited(info: DropInfo) { isTargeted = false }
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted = false
+        return perform(info.itemProviders(for: [.fileURL]), zone(at: info.location))
+    }
+}
+
+struct DropZonesView: View {
+    let zone: DropZone
+    let notchHeight: CGFloat
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 10) {
+                tile(.shelf, symbol: "tray.and.arrow.down.fill", title: L("Shelf"))
+                    .frame(width: (geometry.size.width - 44 - 10) * 0.66 - 10)
+                tile(.airDrop, symbol: "dot.radiowaves.left.and.right", title: L("AirDrop"))
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, notchHeight + 14)
+            .padding(.bottom, 16)
+        }
+        .background(Color.black.opacity(0.35))
+    }
+
+    private func tile(_ kind: DropZone, symbol: String, title: String) -> some View {
+        let active = zone == kind
+        return VStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 26, weight: .semibold))
+            Text(title).font(.system(size: 13, weight: .semibold))
+        }
+        .foregroundStyle(active ? Color.white : Color.white.opacity(0.55))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(active ? Color.accentColor.opacity(0.35) : Color.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+            .foregroundStyle(active ? Color.accentColor : Color.white.opacity(0.25)))
+        .scaleEffect(active ? 1.02 : 1)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: active)
     }
 }
 

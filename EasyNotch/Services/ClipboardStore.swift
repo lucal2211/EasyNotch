@@ -12,6 +12,8 @@ struct ClipboardItem: Identifiable {
     let content: Content
     let date: Date
     let sourceApp: String?
+    /// Pinned entries stay at the top and are never trimmed or cleared.
+    var isPinned = false
 
     var preview: String {
         switch content {
@@ -53,6 +55,7 @@ final class ClipboardStore: ObservableObject {
         var files: [String]?
         var date: Date
         var sourceApp: String?
+        var pinned: Bool?
     }
 
     private static var storeURL: URL {
@@ -67,11 +70,12 @@ final class ClipboardStore: ObservableObject {
               let stored = try? JSONDecoder().decode([StoredItem].self, from: data) else { return }
         items = stored.compactMap { entry in
             if let text = entry.text {
-                return ClipboardItem(id: entry.id, content: .text(text), date: entry.date, sourceApp: entry.sourceApp)
+                return ClipboardItem(id: entry.id, content: .text(text), date: entry.date, sourceApp: entry.sourceApp,
+                                     isPinned: entry.pinned ?? false)
             }
             if let files = entry.files {
                 return ClipboardItem(id: entry.id, content: .files(files.map { URL(fileURLWithPath: $0) }),
-                                     date: entry.date, sourceApp: entry.sourceApp)
+                                     date: entry.date, sourceApp: entry.sourceApp, isPinned: entry.pinned ?? false)
             }
             return nil
         }
@@ -81,9 +85,11 @@ final class ClipboardStore: ObservableObject {
         let stored: [StoredItem] = items.compactMap { item in
             switch item.content {
             case .text(let text):
-                return StoredItem(id: item.id, text: text, files: nil, date: item.date, sourceApp: item.sourceApp)
+                return StoredItem(id: item.id, text: text, files: nil, date: item.date, sourceApp: item.sourceApp,
+                                  pinned: item.isPinned)
             case .files(let urls):
-                return StoredItem(id: item.id, text: nil, files: urls.map(\.path), date: item.date, sourceApp: item.sourceApp)
+                return StoredItem(id: item.id, text: nil, files: urls.map(\.path), date: item.date, sourceApp: item.sourceApp,
+                                  pinned: item.isPinned)
             case .image:
                 return nil
             }
@@ -134,9 +140,41 @@ final class ClipboardStore: ObservableObject {
 
         let source = NSWorkspace.shared.frontmostApplication?.localizedName
         items.insert(ClipboardItem(content: content, date: Date(), sourceApp: source), at: 0)
-        let limit = max(5, AppSettings.shared.clipboardLimit)
-        if items.count > limit { items.removeLast(items.count - limit) }
+        trim()
         save()
+    }
+
+    /// Drops the oldest unpinned entries beyond the limit.
+    private func trim() {
+        let limit = max(5, AppSettings.shared.clipboardLimit)
+        var unpinned = 0
+        items = items.filter { item in
+            if item.isPinned { return true }
+            unpinned += 1
+            return unpinned <= limit
+        }
+    }
+
+    func togglePin(_ item: ClipboardItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index].isPinned.toggle()
+        save()
+    }
+
+    /// Pinned first, then newest first; optionally filtered.
+    func visibleItems(matching query: String) -> [ClipboardItem] {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        let filtered = query.isEmpty ? items : items.filter { $0.preview.localizedCaseInsensitiveContains(query) }
+        return filtered.filter(\.isPinned) + filtered.filter { !$0.isPinned }
+    }
+
+    /// Copies only the text, without formatting.
+    func copyPlain(_ item: ClipboardItem) {
+        guard case .text(let text) = item.content else { copy(item); return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        lastChangeCount = pasteboard.changeCount
     }
 
     /// Puts an entry back on the clipboard.
@@ -163,8 +201,9 @@ final class ClipboardStore: ObservableObject {
         save()
     }
 
+    /// Clears the history but keeps pinned entries.
     func clear() {
-        items.removeAll()
+        items.removeAll { !$0.isPinned }
         save()
     }
 }

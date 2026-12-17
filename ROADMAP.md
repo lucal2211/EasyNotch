@@ -59,6 +59,14 @@ Checked items are merged on `main`.
 - [x] Displays without a notch, display choice
 - [x] Screenshots to the shelf (`ScreenshotWatcher`), scroll for volume
 
+## 0.4
+- [x] Drop zones (shelf, AirDrop)
+- [x] Quick toggles (`QuickToggles`)
+- [x] Quick add for events and reminders (`CalendarService.parse`)
+- [x] Device batteries (`DeviceBatteryService`)
+- [x] Clipboard search, pins, plain text
+- [x] Remaining battery time
+- [x] Adaptive pointer polling
+
 ## Ideas for later
 - Translate live captions
-- AirDrop drop zone when dragging files onto the closed notch

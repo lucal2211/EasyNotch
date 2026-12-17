@@ -43,6 +43,13 @@ final class AppVolumeService: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refresh() }
     }
 
+    /// Stops watching when no app has a custom level (the Audio panel starts it again).
+    func stopIfIdle() {
+        guard volumes.isEmpty, taps.isEmpty else { return }
+        timer?.invalidate()
+        timer = nil
+    }
+
     func volume(for app: AudioApp) -> Float { volumes[app.id] ?? 1 }
 
     func setVolume(_ value: Float, for app: AudioApp) {

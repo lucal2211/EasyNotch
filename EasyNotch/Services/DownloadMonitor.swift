@@ -3,7 +3,7 @@ import Combine
 
 /// Watches downloads into ~/Downloads. Safari, Chrome and most other browsers publish the
 /// progress of a download for its file (the same progress Finder shows on the icon).
-final class DownloadMonitor: ObservableObject {
+final class DownloadMonitor: ObservableObject, @unchecked Sendable {
     struct Download: Identifiable, Equatable {
         let id: ObjectIdentifier
         var name: String

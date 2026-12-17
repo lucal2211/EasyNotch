@@ -154,7 +154,11 @@ struct FileTile: View {
 struct ClipboardView: View {
     @EnvironmentObject var clipboard: ClipboardStore
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var actions: NotchActions
     @State private var copiedID: UUID?
+    @State private var query = ""
+    @FocusState private var searching: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -162,6 +166,27 @@ struct ClipboardView: View {
                 Text(L("Clipboard")).font(.system(size: 13, weight: .semibold))
                 Text("\(clipboard.items.count)").font(.system(size: 12)).foregroundStyle(Color.notchTertiary)
                 Spacer()
+                if !clipboard.items.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 10))
+                        TextField(L("Search"), text: $query)
+                            .textFieldStyle(.plain).font(.system(size: 11))
+                            .focused($searching)
+                            .frame(width: 120)
+                        if !query.isEmpty {
+                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.plain).font(.system(size: 10))
+                        }
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                    .contentShape(Capsule())
+                    .simultaneousGesture(TapGesture().onEnded {
+                        viewModel.isPinned = true
+                        actions.makeKey()
+                        searching = true
+                    })
+                }
                 if !clipboard.items.isEmpty {
                     Button { withAnimation { clipboard.clear() } } label: {
                         Label(L("Clear"), systemImage: "trash").labelStyle(.iconOnly)
@@ -181,7 +206,7 @@ struct ClipboardView: View {
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 4) {
-                        ForEach(clipboard.items) { item in
+                        ForEach(clipboard.visibleItems(matching: query)) { item in
                             row(item)
                         }
                     }
@@ -190,6 +215,7 @@ struct ClipboardView: View {
                 .notchCard(settings.panelStyle)
             }
         }
+        .onDisappear { if searching { viewModel.isPinned = false } }
     }
 
     private func row(_ item: ClipboardItem) -> some View {
@@ -206,6 +232,8 @@ struct ClipboardView: View {
             Spacer()
             if copiedID == item.id {
                 Text(L("Copied")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.green)
+            } else if item.isPinned {
+                Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.orange)
             }
         }
         .padding(.horizontal, 8)
@@ -221,6 +249,11 @@ struct ClipboardView: View {
         }
         .contextMenu {
             Button(L("Copy")) { clipboard.copy(item) }
+            if case .text = item.content {
+                Button(L("Copy as Plain Text")) { clipboard.copyPlain(item) }
+            }
+            Button(item.isPinned ? L("Unpin") : L("Pin")) { withAnimation { clipboard.togglePin(item) } }
+            Divider()
             Button(L("Delete")) { clipboard.remove(item) }
         }
     }

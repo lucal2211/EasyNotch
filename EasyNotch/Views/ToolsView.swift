@@ -4,7 +4,7 @@ import AVFoundation
 /// Timer, keep awake, system stats, audio output, text capture, dictation and mirror.
 struct ToolsView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case timer, focus, notes, calculator, system, audio, capture, record, mirror
+        case timer, focus, notes, calculator, toggles, system, audio, capture, record, mirror
         var id: String { rawValue }
         var symbol: String {
             switch self {
@@ -12,6 +12,7 @@ struct ToolsView: View {
             case .focus: return "brain.head.profile"
             case .notes: return "note.text"
             case .calculator: return "plus.forwardslash.minus"
+            case .toggles: return "switch.2"
             case .record: return "record.circle"
             case .system: return "cpu"
             case .audio: return "hifispeaker.2.fill"
@@ -25,6 +26,7 @@ struct ToolsView: View {
             case .focus: return L("Focus")
             case .notes: return L("Notes & To-dos")
             case .calculator: return L("Calculator")
+            case .toggles: return L("Quick Toggles")
             case .record: return L("Record")
             case .system: return L("System")
             case .audio: return L("Audio")
@@ -67,6 +69,7 @@ struct ToolsView: View {
                 case .focus: FocusPanel()
                 case .notes: NotesSection()
                 case .calculator: CalculatorPanel()
+                case .toggles: TogglesPanel()
                 case .record: RecordPanel()
                 case .system: SystemPanel()
                 case .audio: AudioPanel()
@@ -163,7 +166,8 @@ private struct SystemPanel: View {
                 Label(SystemStatsService.rate(s.upload), systemImage: "arrow.up")
                 Spacer()
                 if power.hasBattery {
-                    Label("\(power.level) %", systemImage: power.isCharging ? "battery.100percent.bolt" : "battery.75percent")
+                    Label([("\(power.level) %"), power.remainingText].compactMap { $0 }.joined(separator: " · "),
+                          systemImage: power.isCharging ? "battery.100percent.bolt" : "battery.75percent")
                 }
             }
             .font(.system(size: 11).monospacedDigit())

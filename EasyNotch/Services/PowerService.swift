@@ -8,6 +8,16 @@ final class PowerService: ObservableObject {
     @Published private(set) var isCharging = false
     @Published private(set) var isOnAC = false
     @Published private(set) var hasBattery = false
+    /// Minutes until full while charging, until empty on battery; nil while macOS is still estimating.
+    @Published private(set) var minutesRemaining: Int?
+
+    /// "1:20 until full" / "3:05 left"
+    var remainingText: String? {
+        guard let minutes = minutesRemaining, minutes > 0, minutes < 24 * 60 else { return nil }
+        let time = String(format: "%d:%02d", minutes / 60, minutes % 60)
+        if isOnAC { return isCharging ? LF("%@ until full", time) : nil }
+        return LF("%@ left", time)
+    }
 
     /// Called when a charger is plugged in or removed.
     var onPowerSourceChange: ((Int, Bool) -> Void)?
@@ -42,6 +52,10 @@ final class PowerService: ObservableObject {
             let newLevel = max > 0 ? Int((Double(current) / Double(max) * 100).rounded()) : current
             let newOnAC = info["Power Source State"] as? String == "AC Power"
             let newCharging = info["Is Charging"] as? Bool ?? false
+
+            let remaining = newOnAC ? info["Time to Full Charge"] as? Int : info["Time to Empty"] as? Int
+            let newRemaining = (remaining ?? -1) > 0 ? remaining : nil
+            if newRemaining != minutesRemaining { minutesRemaining = newRemaining }
 
             let changed = newOnAC != isOnAC
             hasBattery = true
