@@ -3,7 +3,7 @@ import Combine
 import Quartz
 
 /// Files parked in the notch. Only references are stored; the files stay where they are.
-final class ShelfStore: ObservableObject {
+final class ShelfStore: ObservableObject, @unchecked Sendable {
     @Published private(set) var items: [URL] = []
     @Published private(set) var isConverting = false
     @Published private(set) var message: String?
