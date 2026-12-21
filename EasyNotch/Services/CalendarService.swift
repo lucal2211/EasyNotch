@@ -47,6 +47,8 @@ final class CalendarService: ObservableObject {
     @Published private(set) var eventCalendars: [Source] = []
     @Published private(set) var reminderLists: [Source] = []
     @Published private(set) var events: [Event] = []
+    /// Upcoming due dates from the deadlines calendar (Settings → Calendar), for the Deadlines module.
+    @Published private(set) var deadlines: [Event] = []
     @Published private(set) var status = EKEventStore.authorizationStatus(for: .event)
     @Published private(set) var reminders: [Reminder] = []
     @Published private(set) var reminderStatus = EKEventStore.authorizationStatus(for: .reminder)
@@ -54,6 +56,7 @@ final class CalendarService: ObservableObject {
     private let store = EKEventStore()
     private var timer: Timer?
     private var settingsObserver: AnyCancellable?
+    private var deadlinesObserver: AnyCancellable?
 
     init() {
         // Reload as soon as a calendar is switched on or off in Settings
@@ -63,6 +66,10 @@ final class CalendarService: ObservableObject {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.load(); self?.loadReminders() }
             }
+        deadlinesObserver = AppSettings.shared.$deadlinesCalendar
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.loadDeadlines() } }
     }
 
     private func sources(for type: EKEntityType) -> [Source] {
@@ -143,46 +150,11 @@ final class CalendarService: ObservableObject {
 
     // MARK: Quick add
 
-    struct QuickEntry: Equatable {
-        var title: String
-        var date: Date?
-        var duration: TimeInterval?
-        var hasTime: Bool
-    }
+    typealias QuickEntry = QuickEntryParser.Entry
 
     /// "Morgen 14 Uhr Lernen TM" → title "Lernen TM", tomorrow 14:00.
     static func parse(_ text: String) -> QuickEntry {
-        let trimmed = prepare(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        let range = NSRange(trimmed.startIndex..., in: trimmed)
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
-              let match = detector.firstMatch(in: trimmed, range: range),
-              let swiftRange = Range(match.range, in: trimmed), let date = match.date else {
-            return QuickEntry(title: trimmed, date: nil, duration: nil, hasTime: false)
-        }
-        let phrase = String(trimmed[swiftRange]).lowercased()
-        let hasTime = phrase.range(of: #"\d{1,2}:\d{2}|\d\s*(uhr|h\b|am\b|pm\b|a\.m\.|p\.m\.)|mittag|abend|morgens|noon|evening|night"#,
-                                   options: .regularExpression) != nil
-        var title = trimmed.replacingCharacters(in: swiftRange, with: " ")
-        // Leftover filler words around the date
-        title = title.replacingOccurrences(of: #"(?i)(^|\s)(um|am|den|at|on|ab|bis)(?=\s|$)"#, with: " ", options: .regularExpression)
-        title = title.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        return QuickEntry(title: title.isEmpty ? L("New Event") : title, date: date,
-                          duration: match.duration > 0 ? match.duration : nil, hasTime: hasTime)
-    }
-
-    /// Helps the date detector with German: "Fr" → "Freitag", and "am" (on) → "den", which the
-    /// detector would otherwise read as English "a.m." ("TM 3 am 12. Februar").
-    private static func prepare(_ text: String) -> String {
-        guard Locale.current.language.languageCode?.identifier == "de" || text.range(of: #"(?i)\b(uhr|morgen|heute|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b"#, options: .regularExpression) != nil
-        else { return text }
-        var result = text
-        let days = ["mo": "Montag", "di": "Dienstag", "mi": "Mittwoch", "do": "Donnerstag", "fr": "Freitag", "sa": "Samstag", "so": "Sonntag"]
-        for (short, long) in days {
-            result = result.replacingOccurrences(of: "(?i)\\b\(short)\\.?(?=\\s|$)", with: long, options: .regularExpression)
-        }
-        return result.replacingOccurrences(of: #"(?i)(?<=\s)am(?=\s+\d|\s+(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))"#,
-                                           with: "den", options: .regularExpression)
+        QuickEntryParser.parse(text)
     }
 
     /// Creates an event (or a reminder) from a short sentence. Returns a confirmation text.
@@ -251,7 +223,7 @@ final class CalendarService: ObservableObject {
         guard status == .fullAccess else { return }
         eventCalendars = sources(for: .event)
         let calendars = enabledCalendars(for: .event)
-        if calendars?.isEmpty == true { events = []; return }
+        if calendars?.isEmpty == true { events = []; loadDeadlines(); return }
         let now = Date()
         let end = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: now)) ?? now
         let predicate = store.predicateForEvents(withStart: now, end: end, calendars: calendars)
@@ -259,16 +231,37 @@ final class CalendarService: ObservableObject {
             .filter { $0.endDate > now }
             .sorted { $0.startDate < $1.startDate }
             .prefix(5)
-            .map { event in
-                Event(id: event.eventIdentifier ?? UUID().uuidString,
-                      title: event.title ?? L("Untitled"),
-                      start: event.startDate,
-                      end: event.endDate,
-                      isAllDay: event.isAllDay,
-                      color: event.calendar.color ?? .systemBlue,
-                      location: event.location?.components(separatedBy: .newlines).first,
-                      meetingURL: Self.meetingLink(in: event))
-            }
+            .map(Self.event)
+        loadDeadlines()
+    }
+
+    private static func event(_ event: EKEvent) -> Event {
+        Event(id: event.eventIdentifier ?? UUID().uuidString,
+              title: event.title ?? L("Untitled"),
+              start: event.startDate,
+              end: event.endDate,
+              isAllDay: event.isAllDay,
+              color: event.calendar.color ?? .systemBlue,
+              location: event.location?.components(separatedBy: .newlines).first,
+              meetingURL: Self.meetingLink(in: event))
+    }
+
+    /// Due dates in the next four weeks from the chosen calendar (works with any calendar,
+    /// e.g. a Moodle export subscribed in the Calendar app).
+    func loadDeadlines() {
+        let id = AppSettings.shared.deadlinesCalendar
+        guard status == .fullAccess, !id.isEmpty, let calendar = store.calendar(withIdentifier: id) else {
+            if !deadlines.isEmpty { deadlines = [] }
+            return
+        }
+        let now = Date()
+        let end = Calendar.current.date(byAdding: .day, value: 28, to: now) ?? now
+        let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-3600), end: end, calendars: [calendar])
+        deadlines = store.events(matching: predicate)
+            .filter { ($0.isAllDay ? $0.endDate : $0.startDate) > now }
+            .sorted { $0.startDate < $1.startDate }
+            .prefix(8)
+            .map(Self.event)
     }
 
     /// The next timed event that starts within `minutes` (or started less than a minute ago).

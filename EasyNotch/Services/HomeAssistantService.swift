@@ -45,6 +45,69 @@ final class HomeAssistantService: ObservableObject {
 
     private var timer: Timer?
 
+    // MARK: Alerts
+
+    typealias AlertRule = AlertRules.Rule
+
+    /// Called with a camera picture when an alert sensor triggers.
+    var onAlert: ((CameraAlert) -> Void)?
+    private var alertTimer: Timer?
+    private var alertStates: [String: String] = [:]
+    private var lastAlert: [String: Date] = [:]
+
+    static func parseAlertRules(_ text: String) -> [AlertRule] { AlertRules.parse(text) }
+
+    static func isTrigger(entity: String, old: String?, new: String) -> Bool {
+        AlertRules.isTrigger(entity: entity, old: old, new: new)
+    }
+
+    /// Polls the alert sensors every few seconds, also while the panel is closed.
+    func startAlerts() {
+        let rules = Self.parseAlertRules(AppSettings.shared.homeAssistantAlerts)
+        guard isConfigured, !rules.isEmpty else { stopAlerts(); return }
+        guard alertTimer == nil else { return }
+        pollAlerts()
+        alertTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.pollAlerts() }
+    }
+
+    func stopAlerts() {
+        alertTimer?.invalidate()
+        alertTimer = nil
+        alertStates = [:]
+    }
+
+    private func pollAlerts() {
+        let rules = Self.parseAlertRules(AppSettings.shared.homeAssistantAlerts)
+        Task { [weak self] in
+            guard let self else { return }
+            for rule in rules {
+                guard let json = try? await self.get("/api/states/\(rule.sensor)") else { continue }
+                let state = json["state"] as? String ?? ""
+                let name = (json["attributes"] as? [String: Any])?["friendly_name"] as? String ?? rule.sensor
+                let old = await MainActor.run { () -> String? in
+                    let previous = self.alertStates[rule.sensor]
+                    self.alertStates[rule.sensor] = state
+                    return previous
+                }
+                guard Self.isTrigger(entity: rule.sensor, old: old, new: state) else { continue }
+                // At most one alert per sensor every 30 seconds
+                let recent = await MainActor.run { () -> Bool in
+                    if let last = self.lastAlert[rule.sensor], Date().timeIntervalSince(last) < 30 { return true }
+                    self.lastAlert[rule.sensor] = Date()
+                    return false
+                }
+                if recent { continue }
+                var image: NSImage?
+                if let camera = rule.camera {
+                    image = try? await self.image("/api/camera_proxy/\(camera)")
+                }
+                let time = Date().formatted(date: .omitted, time: .shortened)
+                let alert = CameraAlert(title: name, subtitle: time, image: image)
+                await MainActor.run { self.onAlert?(alert) }
+            }
+        }
+    }
+
     var isConfigured: Bool {
         !AppSettings.shared.homeAssistantURL.isEmpty && !(Keychain.read(Self.tokenAccount) ?? "").isEmpty
     }
@@ -114,6 +177,21 @@ final class HomeAssistantService: ObservableObject {
 
     func cover(_ entity: Entity, _ service: String) {
         call(entity, service: service)
+    }
+
+    /// One call for several covers (Home Assistant accepts a list of entity IDs).
+    func coverAll(_ covers: [Entity], _ service: String) {
+        let ids = covers.map(\.id)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await self.post("/api/services/cover/\(service)", body: ["entity_id": ids])
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                await MainActor.run { self.refresh() }
+            } catch {
+                await MainActor.run { self.error = error.localizedDescription }
+            }
+        }
     }
 
     private func call(_ entity: Entity, service: String) {

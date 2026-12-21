@@ -11,6 +11,9 @@ def uid(*parts):
     return hashlib.md5("|".join(parts).encode()).hexdigest()[:24].upper()
 
 objects = {}
+def id_list(ids):
+    return "(" + "".join(f"{i}, " for i in ids) + ")"
+
 def add(oid, body):
     objects[oid] = body
 
@@ -110,9 +113,9 @@ add(PRODUCTS, f'{{isa = PBXGroup; children = ({APP}, ); name = Products; sourceT
 add(MAIN, f'{{isa = PBXGroup; children = ({src_group}, {PRODUCTS}, ); sourceTree = "<group>"; }};')
 add(APP, f'{{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "{name}.app"; sourceTree = BUILT_PRODUCTS_DIR; }};')
 
-add(SRC_PHASE, f'{{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({", ".join(build_sources)}, ); runOnlyForDeploymentPostprocessing = 0; }};')
+add(SRC_PHASE, f'{{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {id_list(build_sources)}; runOnlyForDeploymentPostprocessing = 0; }};')
 add(FW_PHASE, '{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };')
-add(RES_PHASE, f'{{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({", ".join(build_resources)}, ); runOnlyForDeploymentPostprocessing = 0; }};')
+add(RES_PHASE, f'{{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = {id_list(build_resources)}; runOnlyForDeploymentPostprocessing = 0; }};')
 
 phases = [SRC_PHASE, FW_PHASE, RES_PHASE]
 for i, script in enumerate(opts.get("scripts", [])):

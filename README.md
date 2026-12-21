@@ -18,11 +18,11 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Live hints** | Charger, AirPods, low battery, microphone and camera turning on, Focus mode. |
 | **Calendar, reminders & weather** | Your next events with a Join button for Zoom, Meet, Teams and Webex, open reminders to check off, **quick add** in plain language ("Fr 14:00 Lerngruppe", "tomorrow 9am dentist"), today's weather (Open-Meteo). Choose which calendars and lists appear. Shortly before an event it shows up in the closed notch ("Lecture · in 8 min"). |
 | **Downloads** | Progress of downloads into ~/Downloads in the closed notch. |
-| **Home** | Choose and order the modules: music, calendar & weather, to-dos, focus timer, system stats, Bluetooth device batteries (AirPods left/right/case, keyboard, mouse). |
-| **Tools** | Timer and stopwatch, Pomodoro focus timer (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes) and to-dos, calculator and unit converter (bar ↔ psi, Nm ↔ lb·ft, PS ↔ kW …), quick toggles (dark mode, Night Shift, Wi-Fi, microphone mute, desktop icons, hidden files, display off, eject disks), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
+| **Home** | Choose and order the modules: music, calendar & weather, to-dos, focus timer, system stats, Bluetooth device batteries (AirPods left/right/case, keyboard, mouse), **deadlines** with a countdown from any calendar (e.g. a subscribed Moodle calendar). |
+| **Tools** | Timer and stopwatch, **show timer** for events (countdown to a duration or a clock time, yellow/orange/red near the end, overtime, full screen on a second display), Pomodoro focus timer with **subjects and weekly time per subject** (optionally runs a Shortcut to switch a Focus mode), notes (to Apple Notes) and to-dos, calculator and unit converter (bar ↔ psi, Nm ↔ lb·ft, PS ↔ kW …), quick toggles (dark mode, Night Shift, Wi-Fi, microphone mute, desktop icons, hidden files, display off, eject disks), keep the Mac awake, CPU / memory / disk / network, audio output and **volume per app**, copy text from any screen area, color picker, on-device dictation, camera mirror. |
 | **Recording** | Screen recording (lands on the shelf), **live captions** for the microphone or anything the Mac plays, and **lecture recording** with transcript and an AI summary (with your API key, or copied into the Claude app to use your subscription). Everything is transcribed on the Mac. |
 | **Plugins** | Executable scripts in the Plugins folder become cards in their own tab: text, values, progress bars, buttons and toggles from JSON output. |
-| **Smart Home** | Home Assistant lights, switches, blinds, scenes and camera snapshots, **HomeKit devices and scenes through Shortcuts**, plus your own widgets from a shell command or a URL (server status, scripts …). |
+| **Smart Home** | Home Assistant lights, switches, blinds (also **all at once**), scenes and camera snapshots, **camera alerts** (a motion sensor or doorbell pops the camera picture out of the notch), **HomeKit devices and scenes through Shortcuts**, an optional native **HomeKit add-on** (see below), plus your own widgets from a shell command or a URL (server status, scripts …). |
 | **Notifications** *(experimental)* | WhatsApp, Messages, Telegram … in the notch, with reply and the banner's own buttons, e.g. accept or decline a call. |
 | **Coding agents** | Live status of Claude Code and Codex sessions, and **allow or deny their permission requests right in the notch**. |
 | **Usage limits** | Codex 5-hour and weekly limits, Claude Code token usage. |
@@ -30,11 +30,13 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **Shortcut & command line** | Open the notch with a global shortcut (default ⌃⌥ Space). `EasyNotch --show <tab>` (or `tools/<section>`), `--hide`, `--timer <minutes>` and `--focus [stop]` work from Shortcuts or the terminal. |
 | **Any display** | Works on Macs and displays without a notch too: EasyNotch then draws one into the menu bar. Choose the built-in display, the main display or the one with the pointer. |
 | **Settings** | System Settings–style window: Liquid Glass or black with adjustable tint, three panel sizes, open on hover or click, close delay, hide in full screen, reorder and hide tabs, and a permissions overview. |
+| **Updates** | Checks GitHub once a day and installs a new release with one click (checksum verified). |
 | **English & German** | Follows the system language, switchable in Settings. |
 
 ## Installation
 
 1. Download `EasyNotch-x.y.dmg` from [Releases](../../releases), open it and drag `EasyNotch.app` to **Applications**.
+   Or with [Homebrew](https://brew.sh): `brew tap lucal2211/easynotch https://github.com/lucal2211/EasyNotch && brew install --cask easynotch`
 2. The app is not notarized, so macOS blocks the first launch. Try to open it once, click **Done**, then go to *System Settings → Privacy & Security*, click **Open Anyway** next to EasyNotch and confirm with your password. Or run `xattr -dr com.apple.quarantine /Applications/EasyNotch.app` in Terminal.
 3. Allow EasyNotch in *Privacy & Security → Accessibility* (volume/brightness display and notifications).
 4. Optional: allow Calendar access, connect Claude Code / Codex and add an API key in *Settings → AI*.
@@ -54,7 +56,8 @@ Right-click the notch or click the gear icon to open Settings.
 | AI chat | Anthropic Messages API with streaming; the key lives in your keychain. |
 | Permission requests | The `PermissionRequest` hook waits up to 55 s for your answer from the notch and returns it to Claude Code; without an answer the normal terminal prompt appears. |
 | Lyrics, weather | [LRCLIB](https://lrclib.net) and [Open-Meteo](https://open-meteo.com), both free and keyless. |
-| Smart Home | Home Assistant REST API with a long-lived token (keychain). HomeKit is only available to Apple-approved iOS/Catalyst apps, so HomeKit tiles run shortcuts (`shortcuts run`); an optional second shortcut returns the state as text. |
+| Smart Home | Home Assistant REST API with a long-lived token (keychain); alert sensors are polled every 4 s. HomeKit is only available to Mac Catalyst apps with an entitlement Apple grants to registered Macs of paid developer accounts, so HomeKit tiles run shortcuts (`shortcuts run`). The optional add-on in [`Addons/HomeKitHelper`](Addons/HomeKitHelper) is such a Catalyst app; it streams your Home as JSON over a token-protected connection on 127.0.0.1. |
+| Updates | GitHub Releases API; the DMG's SHA-256 from the release notes is checked before the app is swapped. Local `PERSONAL` builds never replace themselves. |
 | Text capture, dictation | Vision text recognition and Speech framework, both on-device. |
 | Per-app volume | Core Audio process taps: the app's audio is muted at the source and played back at the chosen level through a private aggregate device. Apps at 100 % are left alone. |
 | Captions, lectures | `SpeechAnalyzer` on-device transcription; Mac audio through a process tap, microphone through `AVAudioEngine`. Lectures are saved as `.m4a` + `.txt` in *Documents → EasyNotch Recordings*; the summary uses your Anthropic API key. |
@@ -69,6 +72,8 @@ Right-click the notch or click the gear icon to open Settings.
 Open `EasyNotch.xcodeproj` in Xcode 26 or later and press ⌘R. A build phase compiles the vendored media adapter with clang, no CMake needed.
 
 The app is only ad-hoc signed, so after every new build you have to remove and re-add it under Accessibility.
+
+After adding or removing source files, run `Scripts/generate-projects.sh`. `Tests/run.sh` runs the logic tests (calculator, quick add, secret detection, updater, alerts, show timer); CI runs them on every push.
 
 `Scripts/install-dev.sh` builds with the `PERSONAL` flag, which adds integrations that are only meant for my own setup (game server status and control). Release builds don't include them.
 

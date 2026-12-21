@@ -1,0 +1,38 @@
+name: CI
+
+# Builds the app (release and personal flavour) and the HomeKit add-on, and runs the logic tests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+
+      - name: Shared files are in sync
+        run: Scripts/sync-homekit-protocol.sh --check
+
+      - name: Logic tests
+        run: Tests/run.sh
+
+      - name: Build EasyNotch
+        run: |
+          xcodebuild -project EasyNotch.xcodeproj -scheme EasyNotch -configuration Release \
+            -derivedDataPath build build | tail -n 20
+
+      - name: Build EasyNotch (personal integrations)
+        run: |
+          xcodebuild -project EasyNotch.xcodeproj -scheme EasyNotch -configuration Release \
+            -derivedDataPath build-personal SWIFT_ACTIVE_COMPILATION_CONDITIONS=PERSONAL build | tail -n 20
+
+      - name: Build HomeKit add-on (unsigned)
+        run: |
+          xcodebuild -project Addons/HomeKitHelper/EasyNotchHome.xcodeproj -scheme EasyNotchHome -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build-home \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 20

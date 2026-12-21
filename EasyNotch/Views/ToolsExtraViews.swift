@@ -51,13 +51,58 @@ struct FocusPanel: View {
                     .buttonStyle(.glassProminent).tint(.red).controlSize(.regular)
                 }
 
+                if !settings.focusSubjects.isEmpty {
+                    Picker(L("Subject"), selection: $focus.subject) {
+                        Text(L("No subject")).tag("")
+                        ForEach(settings.focusSubjects, id: \.self) { Text($0).tag($0) }
+                    }
+                    .controlSize(.small).frame(maxWidth: 220)
+                }
+
                 Text(LF("%d min focus · %d min break · long break after %d",
                         settings.focusWorkMinutes, settings.focusShortBreakMinutes, settings.focusSessionsBeforeLongBreak))
                     .font(.system(size: 10)).foregroundStyle(Color.notchTertiary)
             }
             Spacer(minLength: 0)
+            if !focus.weekMinutes.isEmpty {
+                FocusWeekView(minutes: focus.weekMinutes)
+            }
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// This week's focus time per subject as small bars.
+struct FocusWeekView: View {
+    let minutes: [String: Int]
+
+    var body: some View {
+        let sorted = minutes.sorted { $0.value > $1.value }.prefix(5)
+        let top = max(1, sorted.first?.value ?? 1)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(LF("This week · %@", Self.hours(minutes.values.reduce(0, +))))
+                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.notchSecondary)
+            ForEach(Array(sorted), id: \.key) { subject, value in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(subject).lineLimit(1)
+                        Spacer()
+                        Text(Self.hours(value)).monospacedDigit().foregroundStyle(Color.notchSecondary)
+                    }
+                    .font(.system(size: 10))
+                    GeometryReader { proxy in
+                        Capsule().fill(Color.red.opacity(0.8))
+                            .frame(width: max(4, proxy.size.width * CGFloat(value) / CGFloat(top)))
+                    }
+                    .frame(height: 4)
+                }
+            }
+        }
+        .frame(width: 170)
+    }
+
+    static func hours(_ minutes: Int) -> String {
+        minutes >= 60 ? String(format: "%d h %02d", minutes / 60, minutes % 60) : "\(minutes) min"
     }
 }
 
@@ -477,5 +522,90 @@ struct TogglesPanel: View {
             .buttonStyle(.glass).controlSize(.small)
         }
         .onAppear { toggles.refresh() }
+    }
+}
+
+// MARK: - Show timer
+
+struct ShowTimerPanel: View {
+    @EnvironmentObject var show: ShowTimerService
+    @State private var label = ""
+    @State private var until = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
+
+    var body: some View {
+        if show.isActive {
+            running
+        } else {
+            setup
+        }
+    }
+
+    private var running: some View {
+        HStack(alignment: .center, spacing: 18) {
+            TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(show.label.isEmpty ? L("Show timer") : show.label)
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.notchSecondary).lineLimit(1)
+                    Text(show.display(at: context.date))
+                        .font(.system(size: 44, weight: .bold).monospacedDigit())
+                        .foregroundStyle(show.level(at: context.date).color)
+                    if show.level(at: context.date) == .overtime {
+                        Text(L("Overtime")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.red)
+                    }
+                }
+            }
+            .frame(minWidth: 180, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Button("−1′") { show.add(minutes: -1) }
+                    Button("+1′") { show.add(minutes: 1) }
+                    Button("+5′") { show.add(minutes: 5) }
+                }
+                HStack(spacing: 6) {
+                    Button(show.isPaused ? L("Resume") : L("Pause")) { show.togglePause() }
+                    Button(L("Stop"), role: .destructive) { show.stop() }
+                }
+                Button {
+                    show.toggleStage()
+                } label: {
+                    Label(show.isOnStage ? L("Hide stage display") : L("Show on stage display"),
+                          systemImage: show.isOnStage ? "rectangle.slash" : "rectangle.inset.filled")
+                }
+                .help(show.hasExternalDisplay ? L("Full screen on the external display. Double-click it to close.")
+                                              : L("Full screen on this display. Double-click it to close."))
+            }
+            .buttonStyle(.glass).controlSize(.small)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var setup: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            TextField(L("Label, e.g. Doors open, Set 1, Break"), text: $label)
+                .textFieldStyle(.roundedBorder).controlSize(.small).frame(maxWidth: 300)
+            HStack(spacing: 6) {
+                Text(L("Countdown")).font(.system(size: 11)).foregroundStyle(Color.notchSecondary).frame(width: 74, alignment: .leading)
+                ForEach([5.0, 10, 15, 20, 30, 45, 60, 90], id: \.self) { minutes in
+                    Button(minutes < 60 ? "\(Int(minutes))′" : "\(Int(minutes / 60)) h\(Int(minutes) % 60 == 0 ? "" : " 30")") {
+                        show.startCountdown(minutes: minutes, label: label)
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                Text(L("Until")).font(.system(size: 11)).foregroundStyle(Color.notchSecondary).frame(width: 74, alignment: .leading)
+                DatePicker("", selection: $until, displayedComponents: .hourAndMinute)
+                    .labelsHidden().controlSize(.small).frame(width: 80)
+                Button(L("Start")) {
+                    let parts = Calendar.current.dateComponents([.hour, .minute], from: until)
+                    show.startUntil(hour: parts.hour ?? 0, minute: parts.minute ?? 0, label: label)
+                }
+                Button { show.startCountUp(label: label) } label: {
+                    Label(L("Count up"), systemImage: "stopwatch")
+                }
+            }
+            Text(L("Turns yellow 5 minutes and orange 1 minute before the end, red in overtime."))
+                .font(.system(size: 10)).foregroundStyle(Color.notchTertiary)
+        }
+        .buttonStyle(.glass).controlSize(.small)
     }
 }

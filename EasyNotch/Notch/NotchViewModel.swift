@@ -44,14 +44,25 @@ enum LiveActivity: Equatable {
     case approval(AgentSession)
     /// Generic hint: microphone, camera, Focus, low battery, timer done, text copied …
     case hint(symbol: String, text: String, tint: HintTint)
+    /// Motion, doorbell or door sensor with a camera picture (Home Assistant).
+    case camera(CameraAlert)
 
     /// Transient activities only widen the notch; cards grow it downwards.
     var isCard: Bool {
         switch self {
-        case .notification, .approval: return true
+        case .notification, .approval, .camera: return true
         default: return false
         }
     }
+}
+
+struct CameraAlert: Equatable {
+    let id = UUID()
+    var title: String
+    var subtitle: String
+    var image: NSImage?
+
+    static func == (lhs: CameraAlert, rhs: CameraAlert) -> Bool { lhs.id == rhs.id }
 }
 
 enum HintTint: Equatable {
@@ -62,6 +73,7 @@ enum HintTint: Equatable {
 enum PersistentActivity: Equatable {
     case nowPlaying(lyric: String?)
     case timer
+    case showTimer
     case recording
     case keepAwake
     case focus
@@ -101,6 +113,8 @@ final class NotchViewModel: ObservableObject {
             return CGSize(width: 460, height: notchSize.height + 92)
         case .approval?:
             return CGSize(width: 480, height: notchSize.height + 104)
+        case .camera?:
+            return CGSize(width: 440, height: notchSize.height + 176)
         case .hint?:
             return CGSize(width: notchSize.width + 2 * 110, height: notchSize.height)
         case .some:
@@ -111,6 +125,8 @@ final class NotchViewModel: ObservableObject {
                 return CGSize(width: notchSize.width + 2 * 150, height: notchSize.height)
             case .nowPlaying:
                 return CGSize(width: notchSize.width + 2 * (notchSize.height + 10), height: notchSize.height)
+            case .showTimer:
+                return CGSize(width: notchSize.width + 2 * 96, height: notchSize.height)
             case .timer, .focus, .screenRecording, .download:
                 return CGSize(width: notchSize.width + 2 * Self.wingWidth, height: notchSize.height)
             case .nextEvent:

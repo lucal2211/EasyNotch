@@ -25,6 +25,12 @@ final class FocusService: ObservableObject {
     /// Focus blocks finished in the current cycle (resets after a long break).
     @Published private(set) var completedInCycle = 0
     @Published private(set) var completedToday = 0
+    /// Subject the focus time counts for (empty = none).
+    @Published var subject: String = UserDefaults.standard.string(forKey: "focusSubject") ?? "" {
+        didSet { UserDefaults.standard.set(subject, forKey: "focusSubject") }
+    }
+    /// Focus minutes per subject in the current week (resets on Monday).
+    @Published private(set) var weekMinutes: [String: Int] = [:]
 
     /// Called when a phase ends on its own (not when skipped or stopped).
     var onPhaseFinished: ((Phase, Phase) -> Void)?
@@ -40,7 +46,33 @@ final class FocusService: ObservableObject {
         if let day = defaults.object(forKey: "focusDay") as? Date, Calendar.current.isDateInToday(day) {
             completedToday = defaults.integer(forKey: "focusToday")
         }
+        if defaults.string(forKey: "focusWeek") == Self.weekKey(),
+           let saved = defaults.dictionary(forKey: "focusWeekMinutes") as? [String: Int] {
+            weekMinutes = saved
+        }
     }
+
+    static func weekKey(_ date: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        return "\(parts.yearForWeekOfYear ?? 0)-W\(parts.weekOfYear ?? 0)"
+    }
+
+    /// Adds finished focus minutes to this week's total for the current subject.
+    func log(minutes: Int, at date: Date = Date()) {
+        let defaults = UserDefaults.standard
+        let week = Self.weekKey(date)
+        if defaults.string(forKey: "focusWeek") != week {
+            weekMinutes = [:]
+            defaults.set(week, forKey: "focusWeek")
+        }
+        let key = subject.trimmingCharacters(in: .whitespaces).isEmpty ? L("Other") : subject
+        weekMinutes[key, default: 0] += minutes
+        defaults.set(weekMinutes, forKey: "focusWeekMinutes")
+    }
+
+    var weekTotal: Int { weekMinutes.values.reduce(0, +) }
 
     var isActive: Bool { phase != nil }
 
@@ -127,6 +159,7 @@ final class FocusService: ObservableObject {
             if countWork {
                 completedInCycle += 1
                 completedToday += 1
+                log(minutes: Int((duration / 60).rounded()))
                 UserDefaults.standard.set(Date(), forKey: "focusDay")
                 UserDefaults.standard.set(completedToday, forKey: "focusToday")
             }

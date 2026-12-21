@@ -121,6 +121,17 @@ final class AppSettings: ObservableObject {
     /// Calendars and reminder lists the user switched off. Stored as exclusions so new calendars show up by default.
     @Published var hiddenCalendars: Set<String> { didSet { save(Array(hiddenCalendars), "hiddenCalendars") } }
 
+    // 0.5
+    /// Lines like "binary_sensor.garage_motion > camera.garage": a sensor that pops up a camera picture.
+    @Published var homeAssistantAlerts: String { didSet { save(homeAssistantAlerts, "homeAssistantAlerts") } }
+    /// HomeKit accessories shown in Smart Home (empty = all).
+    @Published var homeKitFavorites: [String] { didSet { save(homeKitFavorites, "homeKitFavorites") } }
+    @Published var homeKitAlerts: Bool { didSet { save(homeKitAlerts, "homeKitAlerts") } }
+    /// Calendar with due dates (e.g. a subscribed Moodle calendar) for the Deadlines module.
+    @Published var deadlinesCalendar: String { didSet { save(deadlinesCalendar, "deadlinesCalendar") } }
+    @Published var focusSubjects: [String] { didSet { save(focusSubjects, "focusSubjects") } }
+    @Published var checkForUpdates: Bool { didSet { save(checkForUpdates, "checkForUpdates") } }
+
     private init() {
         func bool(_ key: String, _ fallback: Bool) -> Bool {
             UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
@@ -184,6 +195,12 @@ final class AppSettings: ObservableObject {
         transcriptionLanguage = defaults.string(forKey: "transcriptionLanguage") ?? ""
         captionsInNotch = bool("captionsInNotch", true)
         pluginsEnabled = bool("pluginsEnabled", true)
+        homeAssistantAlerts = defaults.string(forKey: "homeAssistantAlerts") ?? ""
+        homeKitFavorites = defaults.stringArray(forKey: "homeKitFavorites") ?? []
+        homeKitAlerts = bool("homeKitAlerts", true)
+        deadlinesCalendar = defaults.string(forKey: "deadlinesCalendar") ?? ""
+        focusSubjects = defaults.stringArray(forKey: "focusSubjects") ?? []
+        checkForUpdates = bool("checkForUpdates", true)
     }
 
     private func save(_ value: Any, _ key: String) {

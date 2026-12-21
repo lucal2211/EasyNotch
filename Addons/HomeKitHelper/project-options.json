@@ -1,0 +1,23 @@
+{
+ "target_settings": {
+  "SDKROOT": "iphoneos",
+  "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
+  "SUPPORTS_MACCATALYST": "YES",
+  "SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD": "NO",
+  "DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER": "NO",
+  "TARGETED_DEVICE_FAMILY": "2,6",
+  "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+  "MACOSX_DEPLOYMENT_TARGET": "26.0",
+  "CODE_SIGN_ENTITLEMENTS": "EasyNotchHome.entitlements",
+  "CODE_SIGN_STYLE": "Automatic",
+  "CODE_SIGN_IDENTITY": "Apple Development",
+  "DEVELOPMENT_TEAM": "4D5JQQFH8T",
+  "INFOPLIST_KEY_CFBundleDisplayName": "EasyNotch Home",
+  "INFOPLIST_KEY_LSUIElement": "YES",
+  "INFOPLIST_KEY_NSHomeKitUsageDescription": "EasyNotch Home shows and controls your Home accessories in the notch.",
+  "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "NO",
+  "INFOPLIST_KEY_UIRequiresFullScreen": "NO",
+  "INFOPLIST_KEY_NSHumanReadableCopyright": "MIT License",
+  "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/../Frameworks"]
+ }
+}

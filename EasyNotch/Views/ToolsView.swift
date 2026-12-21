@@ -4,11 +4,12 @@ import AVFoundation
 /// Timer, keep awake, system stats, audio output, text capture, dictation and mirror.
 struct ToolsView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case timer, focus, notes, calculator, toggles, system, audio, capture, record, mirror
+        case timer, show, focus, notes, calculator, toggles, system, audio, capture, record, mirror
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .timer: return "timer"
+            case .show: return "theatermasks.fill"
             case .focus: return "brain.head.profile"
             case .notes: return "note.text"
             case .calculator: return "plus.forwardslash.minus"
@@ -23,6 +24,7 @@ struct ToolsView: View {
         var title: String {
             switch self {
             case .timer: return L("Timer")
+            case .show: return L("Show timer")
             case .focus: return L("Focus")
             case .notes: return L("Notes & To-dos")
             case .calculator: return L("Calculator")
@@ -66,6 +68,7 @@ struct ToolsView: View {
             Group {
                 switch section {
                 case .timer: TimerPanel()
+                case .show: ShowTimerPanel()
                 case .focus: FocusPanel()
                 case .notes: NotesSection()
                 case .calculator: CalculatorPanel()

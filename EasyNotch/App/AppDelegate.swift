@@ -43,6 +43,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let screenshots = ScreenshotWatcher()
     private let toggles = QuickToggles()
     private let batteries = DeviceBatteryService()
+    private let homeKit = HomeKitService()
+    private let show = ShowTimerService()
+    #if PERSONAL
+    // Local builds have personal integrations and their own signature: never replace them with a release
+    private let updater = Updater(repository: "lucal2211/EasyNotch", canInstall: false)
+    #else
+    private let updater = Updater(repository: "lucal2211/EasyNotch")
+    #endif
     #if PERSONAL
     private let gameServers = GameServerService()
     #endif
@@ -89,6 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(todos)
             .environmentObject(toggles)
             .environmentObject(batteries)
+            .environmentObject(homeKit)
+            .environmentObject(show)
+            .environmentObject(updater)
         #if PERSONAL
         let root = AnyView(base.environmentObject(gameServers))
         #else
@@ -176,6 +187,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usage.start()
         }
         hotKey.register(settings.hotKey)
+        if settings.smartEnabled { homeAssistant.startAlerts() } else { homeAssistant.stopAlerts() }
+        if settings.smartEnabled && AddonManager.isInstalled(.homeKit) { homeKit.start() }
+        if settings.checkForUpdates { updater.startAutomaticChecks() } else { updater.stopAutomaticChecks() }
         if settings.downloadsEnabled { downloads.start() } else { downloads.stop() }
         if settings.pluginsEnabled { plugins.start() } else { plugins.stop() }
         if settings.screenshotsToShelf { screenshots.start() } else { screenshots.stop() }
@@ -209,6 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             new = .captions
         } else if dictation.isRecording {
             new = .recording
+        } else if show.isActive {
+            new = .showTimer
         } else if timer.isActive {
             new = .timer
         } else if focus.isActive {
@@ -319,6 +335,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             }
         }
+        homeAssistant.onAlert = { [weak self] alert in
+            guard let self else { return }
+            if self.viewModel.isExpanded { self.viewModel.setExpanded(false) }
+            self.viewModel.show(.camera(alert), for: 12)
+            if self.settings.hapticsEnabled {
+                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            }
+        }
+        homeKit.onEvent = { [weak self] event in
+            guard let self, self.settings.homeKitAlerts, event.active, !self.viewModel.isExpanded else { return }
+            let text: String
+            switch event.kind {
+            case "motion": text = L("Motion")
+            case "contact": text = L("Opened")
+            case "occupancy": text = L("Someone's there")
+            case "leak": text = L("Leak!")
+            default: text = event.kind
+            }
+            let symbol = event.kind == "contact" ? "door.left.hand.open" : event.kind == "leak" ? "drop.fill" : "figure.walk.motion"
+            self.viewModel.show(.hint(symbol: symbol, text: "\(event.accessory): \(text)",
+                                      tint: event.kind == "leak" ? .red : .blue), for: 5)
+        }
+        updater.onAvailable = { [weak self] release in
+            self?.viewModel.show(.hint(symbol: "arrow.down.app.fill", text: LF("Update %@", release.version), tint: .green), for: 6)
+        }
         recorder.onFinished = { [weak self] url in
             guard let self else { return }
             self.shelf.add([url])
@@ -395,6 +436,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(weather)
                 .environmentObject(plugins)
                 .environmentObject(homeShortcuts)
+                .environmentObject(homeKit)
+                .environmentObject(updater)
             #if PERSONAL
             let content = AnyView(view.environmentObject(gameServers))
             #else

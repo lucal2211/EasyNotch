@@ -192,9 +192,24 @@ struct PersistentView: View {
     @EnvironmentObject var timer: TimerService
     @EnvironmentObject var focus: FocusService
     @EnvironmentObject var recorder: ScreenRecorder
+    @EnvironmentObject var show: ShowTimerService
 
     var body: some View {
         switch persistent {
+        case .showTimer:
+            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                let level = show.level(at: context.date)
+                wings {
+                    Text(show.label.isEmpty ? L("Show") : show.label)
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1).frame(maxWidth: 74, alignment: .leading)
+                        .foregroundStyle(Color.notchSecondary)
+                } right: {
+                    Text(show.display(at: context.date))
+                        .font(.system(size: 13, weight: .bold).monospacedDigit())
+                        .foregroundStyle(show.isPaused ? Color.notchSecondary : level.color)
+                }
+            }
         case .focus:
             let tint: Color = focus.phase?.isBreak == true ? .green : .red
             wings {
@@ -412,6 +427,9 @@ struct ActivityView: View {
         case .approval(let session):
             ApprovalCardView(session: session)
                 .padding(.top, viewModel.notchSize.height)
+        case .camera(let alert):
+            CameraAlertCard(alert: alert)
+                .padding(.top, viewModel.notchSize.height)
         case .hint(let symbol, let text, let tint):
             HStack(spacing: 0) {
                 Image(systemName: symbol)
@@ -546,5 +564,37 @@ extension NSImage {
         let brightness = max(color.brightnessComponent, 0.55)
         return NSColor(hue: color.hueComponent, saturation: min(color.saturationComponent, 0.8),
                        brightness: brightness, alpha: 1)
+    }
+}
+
+/// A Home Assistant camera picture that pops out of the notch when a sensor triggers.
+struct CameraAlertCard: View {
+    let alert: CameraAlert
+    @EnvironmentObject var viewModel: NotchViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "video.fill").foregroundStyle(.red)
+                Text(alert.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Spacer()
+                Text(alert.subtitle).font(.system(size: 10)).foregroundStyle(Color.notchSecondary).lineLimit(1)
+            }
+            ZStack {
+                Color.white.opacity(0.06)
+                if let image = alert.image {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "video.slash").foregroundStyle(Color.notchTertiary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 12)
+        .padding(.top, 6)
+        .onHover { viewModel.holdActivity($0) }
+        .onTapGesture { viewModel.clearActivity() }
     }
 }

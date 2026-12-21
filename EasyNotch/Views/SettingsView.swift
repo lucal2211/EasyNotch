@@ -496,6 +496,18 @@ private struct CalendarPane: View {
             if settings.remindersEnabled && !calendar.reminderLists.isEmpty {
                 CalendarPicker(title: L("Reminder lists"), sources: calendar.reminderLists)
             }
+            Section {
+                Picker(L("Calendar with due dates"), selection: $settings.deadlinesCalendar) {
+                    Text(L("None")).tag("")
+                    ForEach(calendar.eventCalendars) { source in
+                        Text(source.account.isEmpty ? source.title : "\(source.title) (\(source.account))").tag(source.id)
+                    }
+                }
+            } header: {
+                Text(L("Deadlines"))
+            } footer: {
+                Footnote(L("Shown with a countdown in the Deadlines module of the Home tab. For Moodle: Calendar → Export calendar → copy the URL, then in the Calendar app choose File → New Calendar Subscription."))
+            }
             Section(L("Weather")) {
                 TextField(L("City"), text: $settings.weatherCity, prompt: Text("Darmstadt"))
                     .onSubmit { weather.refresh() }
@@ -553,6 +565,13 @@ private struct ToolsPane: View {
                 Stepper(LF("Long break after %d focus blocks", settings.focusSessionsBeforeLongBreak),
                         value: $settings.focusSessionsBeforeLongBreak, in: 2...8)
                 Toggle(L("Start the next block automatically"), isOn: $settings.focusAutoContinue)
+            }
+            Section {
+                SubjectsEditor(subjects: $settings.focusSubjects)
+            } header: {
+                Text(L("Subjects"))
+            } footer: {
+                Footnote(L("Pick a subject before a focus block; the Tools tab shows this week's time per subject."))
             }
             Section {
                 TextField(L("When focus starts"), text: $settings.focusShortcutOn, prompt: Text(L("Name of a shortcut")))
@@ -636,6 +655,7 @@ private struct PluginsPane: View {
 
 private struct AboutPane: View {
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var updater: Updater
     @State private var confirmReset = false
 
     var body: some View {
@@ -656,6 +676,39 @@ private struct AboutPane: View {
                 .padding(.vertical, 10)
             }
             Section {
+                Toggle(L("Check for updates automatically"), isOn: $settings.checkForUpdates)
+                LabeledContent(L("Updates")) {
+                    HStack {
+                        updateStatus
+                        Button(L("Check now")) { updater.check() }
+                            .disabled(updater.phase == .checking || updater.phase == .downloading)
+                    }
+                }
+                if let release = updater.release, updater.phase == .available || updater.phase.isFailure {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(LF("EasyNotch %@ is available.", release.version)).font(.headline)
+                        if !release.notes.isEmpty {
+                            ScrollView {
+                                Text(release.notes).font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxHeight: 110)
+                        }
+                        HStack {
+                            if updater.canInstall {
+                                Button(L("Install and Relaunch")) { updater.install() }.buttonStyle(.borderedProminent)
+                            } else {
+                                Text(L("This is a local build; update it with Scripts/install-dev.sh."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Button(L("Release Notes")) { NSWorkspace.shared.open(release.page) }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                Text(L("Updates"))
+            }
+            Section {
                 LabeledContent(L("Reset all settings")) {
                     Button(L("Reset…"), role: .destructive) { confirmReset = true }
                 }
@@ -670,6 +723,20 @@ private struct AboutPane: View {
             Button(L("Cancel"), role: .cancel) {}
         } message: {
             Text(L("EasyNotch restarts with its default settings. Shelf, notes, API keys and tokens are kept."))
+        }
+    }
+}
+
+private extension AboutPane {
+    @ViewBuilder var updateStatus: some View {
+        switch updater.phase {
+        case .idle: EmptyView()
+        case .checking: ProgressView().controlSize(.small)
+        case .upToDate: Text(L("Up to date")).foregroundStyle(.secondary)
+        case .available: Text(L("Update available")).foregroundStyle(.green)
+        case .downloading: HStack { ProgressView().controlSize(.small); Text(L("Downloading …")) }
+        case .installing: Text(L("Installing …"))
+        case .failed(let message): Text(message).foregroundStyle(.red).lineLimit(2)
         }
     }
 }
@@ -850,6 +917,19 @@ private struct SmartHomeSettings: View {
                 }
             }
 
+            Section {
+                TextEditor(text: $settings.homeAssistantAlerts)
+                    .font(.system(size: 12, design: .monospaced))
+                    .frame(height: 54)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+            } header: {
+                Text(L("Camera alerts"))
+            } footer: {
+                Footnote(L("One line per sensor: binary_sensor.garage_motion > camera.garage. When the sensor turns on (or a doorbell event fires), the camera picture pops out of the notch."))
+            }
+
+            HomeKitAddonSection()
+
             Section(L("HomeKit (through Shortcuts)")) {
                 ForEach($homeShortcuts.tiles) { $tile in
                     VStack(alignment: .leading, spacing: 6) {
@@ -978,5 +1058,107 @@ private struct CalendarPicker: View {
     private func setAll(_ on: Bool) {
         let ids = Set(sources.map(\.id))
         if on { settings.hiddenCalendars.subtract(ids) } else { settings.hiddenCalendars.formUnion(ids) }
+    }
+}
+
+/// Simple list editor for focus subjects.
+private struct SubjectsEditor: View {
+    @Binding var subjects: [String]
+    @State private var draft = ""
+
+    var body: some View {
+        ForEach(subjects, id: \.self) { subject in
+            HStack {
+                Text(subject)
+                Spacer()
+                Button(role: .destructive) { subjects.removeAll { $0 == subject } } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless)
+            }
+        }
+        HStack {
+            TextField(L("New subject"), text: $draft, prompt: Text(L("e.g. Mechanics")))
+                .onSubmit(add)
+            Button(L("Add"), action: add).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+
+    private func add() {
+        let name = draft.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !subjects.contains(name) else { return }
+        subjects.append(name)
+        draft = ""
+    }
+}
+
+/// Status of the EasyNotch Home add-on (native HomeKit) and which accessories to show.
+private struct HomeKitAddonSection: View {
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var homeKit: HomeKitService
+    @State private var installed = AddonManager.isInstalled(.homeKit)
+
+    var body: some View {
+        Section {
+            if installed {
+                LabeledContent(L("Status"), value: statusText)
+                Toggle(L("Show sensor alerts in the notch"), isOn: $settings.homeKitAlerts)
+                if let home = homeKit.home {
+                    ForEach(home.accessories) { accessory in
+                        Toggle(isOn: favoriteBinding(accessory.id)) {
+                            Text(accessory.room.isEmpty ? accessory.name : "\(accessory.name) · \(accessory.room)")
+                        }
+                    }
+                }
+                HStack {
+                    Button(L("Restart add-on")) {
+                        AddonManager.quit(.homeKit)
+                        homeKit.stop()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { homeKit.start() }
+                    }
+                    Button(L("Remove add-on"), role: .destructive) {
+                        homeKit.stop()
+                        AddonManager.uninstall(.homeKit)
+                        installed = false
+                    }
+                }
+            } else {
+                Text(L("EasyNotch Home is an optional add-on that shows every HomeKit accessory live, with brightness and blind sliders, scenes and sensor alerts."))
+                Text(L("Apple only grants HomeKit access on the Mac to apps signed for registered Macs with a paid developer account, so it can't be downloaded here. If you have such an account, build it from Addons/HomeKitHelper in the source code; EasyNotch picks it up automatically."))
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button(L("Open Add-ons Folder")) { AddonManager.revealFolder() }
+                    Button(L("Instructions")) {
+                        NSWorkspace.shared.open(URL(string: "https://github.com/lucal2211/EasyNotch/tree/main/Addons/HomeKitHelper")!)
+                    }
+                    Button(L("Check again")) {
+                        installed = AddonManager.isInstalled(.homeKit)
+                        if installed { homeKit.start() }
+                    }
+                }
+            }
+        } header: {
+            Text(L("HomeKit add-on"))
+        } footer: {
+            if installed {
+                Footnote(L("Switch accessories on to show only those; with none switched on, all are shown."))
+            }
+        }
+        .onAppear { if installed { homeKit.start() } }
+    }
+
+    private var statusText: String {
+        switch homeKit.state {
+        case .connected: return LF("Connected · %d accessories", homeKit.home?.accessories.count ?? 0)
+        case .starting: return L("Starting …")
+        case .needsPermission: return L("No access to Home (System Settings → Privacy & Security → Home)")
+        case .failed(let message): return message
+        case .notInstalled: return L("Not installed")
+        }
+    }
+
+    private func favoriteBinding(_ id: String) -> Binding<Bool> {
+        Binding(get: { settings.homeKitFavorites.contains(id) },
+                set: { on in
+                    if on { settings.homeKitFavorites.append(id) } else { settings.homeKitFavorites.removeAll { $0 == id } }
+                })
     }
 }

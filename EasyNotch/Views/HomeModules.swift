@@ -3,7 +3,7 @@ import SwiftUI
 /// Building blocks of the Home tab. Which ones appear, and in which order, is set in
 /// Settings → Tabs. The music player takes the free space, the others have a fixed width.
 enum HomeModule: String, CaseIterable, Identifiable {
-    case music, calendar, todos, focus, system, devices
+    case music, calendar, todos, focus, system, devices, deadlines
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .focus: return L("Focus")
         case .system: return L("System")
         case .devices: return L("Devices")
+        case .deadlines: return L("Deadlines")
         }
     }
 
@@ -26,6 +27,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .focus: return "brain.head.profile"
         case .system: return "cpu"
         case .devices: return "airpodspro"
+        case .deadlines: return "flag.checkered"
         }
     }
 
@@ -37,6 +39,7 @@ enum HomeModule: String, CaseIterable, Identifiable {
         case .focus: return 150
         case .system: return 170
         case .devices: return 200
+        case .deadlines: return 210
         }
     }
 
@@ -111,6 +114,7 @@ struct HomeView: View {
         case .focus: FocusModule()
         case .system: SystemModule()
         case .devices: DevicesModule()
+        case .deadlines: DeadlinesModule()
         }
     }
 }
@@ -323,5 +327,66 @@ struct DevicesModule: View {
         .onAppear { batteries.start() }
         .onDisappear { batteries.stop() }
         .onTapGesture { batteries.refresh() }
+    }
+}
+
+// MARK: - Deadlines
+
+/// Due dates from one calendar (e.g. Moodle) with a countdown, most urgent first.
+struct DeadlinesModule: View {
+    @EnvironmentObject var calendar: CalendarService
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var actions: NotchActions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(L("Deadlines"), systemImage: "flag.checkered")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.notchSecondary)
+                Spacer()
+            }
+            if settings.deadlinesCalendar.isEmpty {
+                Text(L("Choose a calendar with due dates in Settings → Calendar & Weather, e.g. your subscribed Moodle calendar."))
+                    .font(.system(size: 11)).foregroundStyle(Color.notchSecondary)
+                Button(L("Open Settings")) { actions.openSettings() }.controlSize(.small)
+            } else if calendar.deadlines.isEmpty {
+                Text(L("Nothing due in the next four weeks."))
+                    .font(.system(size: 11)).foregroundStyle(Color.notchSecondary)
+            } else {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(calendar.deadlines.prefix(5)) { deadline in
+                            row(deadline, now: context.date)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func row(_ deadline: CalendarService.Event, now: Date) -> some View {
+        let due = deadline.isAllDay ? deadline.end : deadline.start
+        let left = due.timeIntervalSince(now)
+        let tint: Color = left < 86_400 ? .red : left < 3 * 86_400 ? .orange : .white
+        return HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 1.5).fill(Color(nsColor: deadline.color)).frame(width: 3, height: 24)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(deadline.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Text(due.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                    .font(.system(size: 9)).foregroundStyle(Color.notchTertiary)
+            }
+            Spacer(minLength: 4)
+            Text(Self.countdown(left))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(tint)
+        }
+    }
+
+    /// "3 d", "5 h", "40 min".
+    static func countdown(_ seconds: TimeInterval) -> String {
+        if seconds >= 2 * 86_400 { return "\(Int(seconds / 86_400)) d" }
+        if seconds >= 3600 { return "\(Int(seconds / 3600)) h" }
+        return "\(max(0, Int(seconds / 60))) min"
     }
 }
