@@ -2,8 +2,8 @@
 #   brew tap lucal2211/easynotch https://github.com/lucal2211/EasyNotch
 #   brew install --cask easynotch
 cask "easynotch" do
-  version "0.4"
-  sha256 "291548357276c106734bf070fa8632889c2cad91f87e91bdb905ea82d6bad64b"
+  version "0.5"
+  sha256 "db4a1499a70dafc0d26937bbb11a91c258d63925a78fb86649a044e69f7e23a3"
 
   url "https://github.com/lucal2211/EasyNotch/releases/download/v#{version}/EasyNotch-#{version}.dmg"
   name "EasyNotch"
