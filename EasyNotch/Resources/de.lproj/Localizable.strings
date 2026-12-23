@@ -510,3 +510,4 @@
 "Resize handle in the open notch" = "Griff zum Ändern der Größe in der offenen Notch";
 "Drag to resize the notch. Double-click to reset." = "Ziehen ändert die Größe der Notch. Doppelklick setzt sie zurück.";
 "Large shows more of the shelf, clipboard and Smart Home tiles at once. Drag the handle in the bottom-right corner of the open notch to choose any size; double-click it to go back to Standard." = "„Groß“ zeigt mehr von Ablage, Zwischenablage und Smart-Home-Kacheln auf einmal. Mit dem Griff unten rechts in der offenen Notch stellst du jede Größe ein; ein Doppelklick darauf geht zurück auf „Standard“.";
+"Drag to change the widths. Double-click to reset." = "Ziehen ändert die Breiten. Doppelklick setzt sie zurück.";

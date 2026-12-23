@@ -119,6 +119,8 @@ final class AppSettings: ObservableObject {
     @Published var customPanelWidth: Double { didSet { save(customPanelWidth, "customPanelWidth") } }
     @Published var customPanelHeight: Double { didSet { save(customPanelHeight, "customPanelHeight") } }
     @Published var showResizeGrip: Bool { didSet { save(showResizeGrip, "showResizeGrip") } }
+    /// Widths of Home modules set by dragging the handle between them.
+    @Published var homeModuleWidths: [String: Double] { didSet { save(homeModuleWidths, "homeModuleWidths") } }
     @Published var openMode: OpenMode { didSet { save(openMode.rawValue, "openMode") } }
     @Published var collapseDelay: Double { didSet { save(collapseDelay, "collapseDelay") } }
     @Published var hideInFullscreen: Bool { didSet { save(hideInFullscreen, "hideInFullscreen") } }
@@ -186,6 +188,7 @@ final class AppSettings: ObservableObject {
         customPanelWidth = defaults.object(forKey: "customPanelWidth") as? Double ?? 700
         customPanelHeight = defaults.object(forKey: "customPanelHeight") as? Double ?? 262
         showResizeGrip = bool("showResizeGrip", true)
+        homeModuleWidths = defaults.dictionary(forKey: "homeModuleWidths") as? [String: Double] ?? [:]
         openMode = OpenMode(rawValue: defaults.string(forKey: "openMode") ?? "") ?? .hover
         collapseDelay = defaults.object(forKey: "collapseDelay") as? Double ?? 0.3
         hideInFullscreen = defaults.object(forKey: "hideInFullscreen") as? Bool ?? true

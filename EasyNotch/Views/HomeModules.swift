@@ -31,7 +31,13 @@ enum HomeModule: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Width chosen by dragging the handle between modules, or the default.
     var width: CGFloat {
+        if let custom = AppSettings.shared.homeModuleWidths[rawValue] { return CGFloat(custom) }
+        return defaultWidth
+    }
+
+    var defaultWidth: CGFloat {
         switch self {
         case .music: return 300
         case .calendar: return 230
@@ -66,10 +72,13 @@ struct HomeView: View {
         GeometryReader { geometry in
             let widths = Self.widths(for: list, flexible: flexible, available: geometry.size.width,
                                      dividers: settings.homeDividers)
-            HStack(alignment: .top, spacing: Self.spacing) {
+            HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.element) { index, module in
-                    if index > 0 && settings.homeDividers {
-                        Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
+                    if index > 0 {
+                        ModuleResizeHandle(left: list[index - 1], right: module, flexible: flexible,
+                                           widths: widths, showsLine: settings.homeDividers,
+                                           width: Self.gap(dividers: settings.homeDividers),
+                                           maximum: geometry.size.width)
                     }
                     view(for: module)
                         .frame(width: widths[module], alignment: .top)
@@ -86,12 +95,15 @@ struct HomeView: View {
 
     private static let spacing: CGFloat = 14
 
+    /// Space between two modules; the resize handle sits in it.
+    static func gap(dividers: Bool) -> CGFloat { dividers ? spacing * 2 + 1 : spacing }
+
     /// Fixed modules get their width; the flexible one gets the rest. If that leaves it less
     /// than its own width, all fixed modules shrink by the same factor.
     static func widths(for list: [HomeModule], flexible: HomeModule?, available: CGFloat,
                        dividers: Bool) -> [HomeModule: CGFloat] {
         guard !list.isEmpty else { return [:] }
-        let gaps = CGFloat(list.count - 1) * (dividers ? spacing * 2 + 1 : spacing)
+        let gaps = CGFloat(list.count - 1) * gap(dividers: dividers)
         let content = max(0, available - gaps)
         let fixed = list.filter { $0 != flexible }
         let fixedTotal = fixed.reduce(0) { $0 + $1.width }
@@ -388,5 +400,77 @@ struct DeadlinesModule: View {
         if seconds >= 2 * 86_400 { return "\(Int(seconds / 86_400)) d" }
         if seconds >= 3600 { return "\(Int(seconds / 3600)) h" }
         return "\(max(0, Int(seconds / 60))) min"
+    }
+}
+
+/// Sits between two Home modules: drag it to change their widths (the fixed one of the two changes,
+/// the flexible one takes up the rest). Double-click resets both. Shows a small pill on hover,
+/// like the divider of Split View on the iPad.
+struct ModuleResizeHandle: View {
+    let left: HomeModule
+    let right: HomeModule
+    let flexible: HomeModule?
+    let widths: [HomeModule: CGFloat]
+    let showsLine: Bool
+    let width: CGFloat
+    let maximum: CGFloat
+
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var viewModel: NotchViewModel
+    @State private var isHovering = false
+    @State private var start: (module: HomeModule, width: CGFloat, mouse: CGFloat)?
+
+    var body: some View {
+        let active = isHovering || start != nil
+        ZStack {
+            if showsLine {
+                Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1)
+            }
+            Capsule()
+                .fill(Color.white.opacity(active ? 0.7 : 0))
+                .frame(width: 4, height: 34)
+        }
+        .frame(width: width)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .animation(.easeOut(duration: 0.12), value: active)
+        .onHover { hovering in
+            guard hovering != isHovering else { return }
+            isHovering = hovering
+            if hovering { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { _ in
+                    let mouse = NSEvent.mouseLocation.x
+                    if start == nil {
+                        // Resize the fixed module of the two; the flexible one follows
+                        let module = left != flexible ? left : right
+                        start = (module, widths[module] ?? module.width, mouse)
+                        viewModel.isResizing = true
+                    }
+                    guard let start else { return }
+                    let delta = mouse - start.mouse
+                    let proposed = start.module == left ? start.width + delta : start.width - delta
+                    let limit = max(140, maximum * 0.7)
+                    let clamped = min(max(proposed, 110), limit).rounded()
+                    var stored = settings.homeModuleWidths
+                    if stored[start.module.rawValue] != Double(clamped) {
+                        stored[start.module.rawValue] = Double(clamped)
+                        settings.homeModuleWidths = stored
+                    }
+                }
+                .onEnded { _ in
+                    start = nil
+                    viewModel.isResizing = false
+                }
+        )
+        .onTapGesture(count: 2) {
+            var stored = settings.homeModuleWidths
+            stored.removeValue(forKey: left.rawValue)
+            stored.removeValue(forKey: right.rawValue)
+            settings.homeModuleWidths = stored
+        }
+        .help(L("Drag to change the widths. Double-click to reset."))
     }
 }
