@@ -235,8 +235,30 @@ private struct AppearancePane: View {
                     ForEach(PanelSize.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .onChange(of: settings.panelSize) { old, new in
+                    // Start the custom size from the preset that was chosen before
+                    if new == .custom, old != .custom {
+                        settings.customPanelWidth = old.size.width
+                        settings.customPanelHeight = old.size.height
+                    }
+                }
+                if settings.panelSize == .custom {
+                    LabeledContent(L("Width")) {
+                        HStack {
+                            Slider(value: $settings.customPanelWidth, in: PanelSize.widthRange, step: 10)
+                            Text("\(Int(settings.customPanelWidth)) pt").monospacedDigit().frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                    LabeledContent(L("Height")) {
+                        HStack {
+                            Slider(value: $settings.customPanelHeight, in: PanelSize.heightRange, step: 10)
+                            Text("\(Int(settings.customPanelHeight)) pt").monospacedDigit().frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                }
+                Toggle(L("Resize handle in the open notch"), isOn: $settings.showResizeGrip)
             } footer: {
-                Footnote(L("Large shows more of the shelf, clipboard and Smart Home tiles at once."))
+                Footnote(L("Large shows more of the shelf, clipboard and Smart Home tiles at once. Drag the handle in the bottom-right corner of the open notch to choose any size; double-click it to go back to Standard."))
             }
         }
         .formStyle(.grouped)

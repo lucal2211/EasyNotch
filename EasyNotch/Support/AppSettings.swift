@@ -9,13 +9,14 @@ enum PanelStyle: String, CaseIterable, Identifiable {
 }
 
 enum PanelSize: String, CaseIterable, Identifiable {
-    case compact, standard, large
+    case compact, standard, large, custom
     var id: String { rawValue }
     var title: String {
         switch self {
         case .compact: return L("Compact")
         case .standard: return L("Standard")
         case .large: return L("Large")
+        case .custom: return L("Custom")
         }
     }
     var size: CGSize {
@@ -23,7 +24,19 @@ enum PanelSize: String, CaseIterable, Identifiable {
         case .compact: return CGSize(width: 640, height: 240)
         case .standard: return CGSize(width: 700, height: 262)
         case .large: return CGSize(width: 770, height: 300)
+        case .custom:
+            let settings = AppSettings.shared
+            return Self.clamp(CGSize(width: settings.customPanelWidth, height: settings.customPanelHeight))
         }
+    }
+
+    /// Limits for the custom size: below this the tabs don't fit, above it the panel covers too much.
+    static let widthRange: ClosedRange<Double> = 560...1200
+    static let heightRange: ClosedRange<Double> = 200...480
+
+    static func clamp(_ size: CGSize) -> CGSize {
+        CGSize(width: min(max(size.width, widthRange.lowerBound), widthRange.upperBound).rounded(),
+               height: min(max(size.height, heightRange.lowerBound), heightRange.upperBound).rounded())
     }
 }
 
@@ -103,6 +116,9 @@ final class AppSettings: ObservableObject {
     // Settings overhaul
     @Published var glassTint: Double { didSet { save(glassTint, "glassTint") } }
     @Published var panelSize: PanelSize { didSet { save(panelSize.rawValue, "panelSize") } }
+    @Published var customPanelWidth: Double { didSet { save(customPanelWidth, "customPanelWidth") } }
+    @Published var customPanelHeight: Double { didSet { save(customPanelHeight, "customPanelHeight") } }
+    @Published var showResizeGrip: Bool { didSet { save(showResizeGrip, "showResizeGrip") } }
     @Published var openMode: OpenMode { didSet { save(openMode.rawValue, "openMode") } }
     @Published var collapseDelay: Double { didSet { save(collapseDelay, "collapseDelay") } }
     @Published var hideInFullscreen: Bool { didSet { save(hideInFullscreen, "hideInFullscreen") } }
@@ -167,6 +183,9 @@ final class AppSettings: ObservableObject {
         hiddenCalendars = Set(defaults.stringArray(forKey: "hiddenCalendars") ?? [])
         glassTint = defaults.object(forKey: "glassTint") as? Double ?? 0.18
         panelSize = PanelSize(rawValue: defaults.string(forKey: "panelSize") ?? "") ?? .standard
+        customPanelWidth = defaults.object(forKey: "customPanelWidth") as? Double ?? 700
+        customPanelHeight = defaults.object(forKey: "customPanelHeight") as? Double ?? 262
+        showResizeGrip = bool("showResizeGrip", true)
         openMode = OpenMode(rawValue: defaults.string(forKey: "openMode") ?? "") ?? .hover
         collapseDelay = defaults.object(forKey: "collapseDelay") as? Double ?? 0.3
         hideInFullscreen = defaults.object(forKey: "hideInFullscreen") as? Bool ?? true

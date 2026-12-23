@@ -29,7 +29,7 @@ Built for **macOS 26 Tahoe and macOS 27 Golden Gate**, with a Liquid Glass look.
 | **AI chat** | Ask Claude straight from the notch (your own Anthropic API key). |
 | **Shortcut & command line** | Open the notch with a global shortcut (default ⌃⌥ Space). `EasyNotch --show <tab>` (or `tools/<section>`), `--hide`, `--timer <minutes>` and `--focus [stop]` work from Shortcuts or the terminal. |
 | **Any display** | Works on Macs and displays without a notch too: EasyNotch then draws one into the menu bar. Choose the built-in display, the main display or the one with the pointer. |
-| **Settings** | System Settings–style window: Liquid Glass or black with adjustable tint, three panel sizes, open on hover or click, close delay, hide in full screen, reorder and hide tabs, and a permissions overview. |
+| **Settings** | System Settings–style window: Liquid Glass or black with adjustable tint, three panel sizes or any custom size (sliders or a resize handle in the open notch), open on hover or click, close delay, hide in full screen, reorder and hide tabs, and a permissions overview. |
 | **Updates** | Checks GitHub once a day and installs a new release with one click (checksum verified). |
 | **English & German** | Follows the system language, switchable in Settings. |
 

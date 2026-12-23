@@ -24,6 +24,11 @@ struct NotchRootView: View {
                 .frame(width: size.width, height: size.height, alignment: .top)
                 .clipShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
 
+            if viewModel.isExpanded && settings.showResizeGrip {
+                ResizeGrip()
+                    .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
+            }
+
             if viewModel.isExpanded && viewModel.isDropTargeted && settings.shelfEnabled {
                 DropZonesView(zone: dropZone, notchHeight: viewModel.notchSize.height)
                     .frame(width: size.width, height: size.height)
@@ -42,7 +47,7 @@ struct NotchRootView: View {
             Button(L("Quit EasyNotch")) { NSApp.terminate(nil) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(.spring(response: 0.42, dampingFraction: 0.8), value: size)
+        .animation(viewModel.isResizing ? nil : .spring(response: 0.42, dampingFraction: 0.8), value: size)
         .environment(\.colorScheme, .dark)
         // The panel never becomes the active window when it opens on hover (that would steal
         // the keyboard). Liquid Glass and controls would then draw flat, so always draw them active.
@@ -596,5 +601,51 @@ struct CameraAlertCard: View {
         .padding(.top, 6)
         .onHover { viewModel.holdActivity($0) }
         .onTapGesture { viewModel.clearActivity() }
+    }
+}
+
+/// Corner handle of the open notch: drag it to change the panel's size (switches to Custom).
+/// The panel stays centred under the notch, so the width grows on both sides.
+struct ResizeGrip: View {
+    @EnvironmentObject var viewModel: NotchViewModel
+    @EnvironmentObject var settings: AppSettings
+    @State private var startSize: CGSize?
+    @State private var isHovering = false
+
+    var body: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white.opacity(isHovering || viewModel.isResizing ? 0.8 : 0.25))
+            .frame(width: 22, height: 22)
+            .contentShape(Rectangle())
+            .padding(.trailing, 12)
+            .padding(.bottom, 8)
+            .onHover { hovering in
+                isHovering = hovering
+                if hovering { NSCursor.frameResize(position: .bottomRight, directions: .all).push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        if startSize == nil {
+                            startSize = NotchViewModel.expandedSize
+                            viewModel.isResizing = true
+                        }
+                        guard let start = startSize else { return }
+                        let size = PanelSize.clamp(CGSize(width: start.width + 2 * drag.translation.width,
+                                                          height: start.height + drag.translation.height))
+                        if settings.panelSize != .custom { settings.panelSize = .custom }
+                        if settings.customPanelWidth != size.width { settings.customPanelWidth = size.width }
+                        if settings.customPanelHeight != size.height { settings.customPanelHeight = size.height }
+                    }
+                    .onEnded { _ in
+                        startSize = nil
+                        viewModel.isResizing = false
+                    }
+            )
+            .help(L("Drag to resize the notch. Double-click to reset."))
+            .onTapGesture(count: 2) {
+                settings.panelSize = .standard
+            }
     }
 }

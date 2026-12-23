@@ -311,3 +311,9 @@
 "Update available" = "Update available";
 "Updates" = "Updates";
 "e.g. Mechanics" = "e.g. Mechanics";
+"Custom" = "Custom";
+"Width" = "Width";
+"Height" = "Height";
+"Resize handle in the open notch" = "Resize handle in the open notch";
+"Drag to resize the notch. Double-click to reset." = "Drag to resize the notch. Double-click to reset.";
+"Large shows more of the shelf, clipboard and Smart Home tiles at once. Drag the handle in the bottom-right corner of the open notch to choose any size; double-click it to go back to Standard." = "Large shows more of the shelf, clipboard and Smart Home tiles at once. Drag the handle in the bottom-right corner of the open notch to choose any size; double-click it to go back to Standard.";

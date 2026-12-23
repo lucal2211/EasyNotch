@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Borderless panel above the menu bar. It may become key so text fields
@@ -48,6 +49,14 @@ final class NotchPanelController {
         reposition()
         panel.orderFrontRegardless()
 
+        // A new panel size needs a bigger or smaller window
+        sizeObserver = Publishers.CombineLatest3(AppSettings.shared.$panelSize,
+                                                 AppSettings.shared.$customPanelWidth,
+                                                 AppSettings.shared.$customPanelHeight)
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.reposition() } }
+
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.reposition()
@@ -79,6 +88,7 @@ final class NotchPanelController {
     }
 
     private var screen: NSScreen? { NSScreen.notchScreen }
+    private var sizeObserver: AnyCancellable?
     private var placedOn: NSScreen?
 
     func reposition() {
@@ -133,7 +143,7 @@ final class NotchPanelController {
         let rect = shapeRect()
         // A little slack so the notch is easy to hit and doesn't flicker at the edge
         let hotRect = viewModel.isExpanded ? rect.insetBy(dx: -12, dy: -14) : rect.insetBy(dx: -10, dy: -6)
-        let inside = hotRect.contains(mouse)
+        let inside = hotRect.contains(mouse) || viewModel.isResizing
 
         panel.ignoresMouseEvents = !inside
 

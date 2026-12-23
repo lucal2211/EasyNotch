@@ -101,8 +101,15 @@ final class NotchViewModel: ObservableObject {
 
     private var activityWork: DispatchWorkItem?
 
+    /// True while the user drags the resize grip (no spring animation, stays open).
+    @Published var isResizing = false
+
     static var expandedSize: CGSize { AppSettings.shared.panelSize.size }
-    static let windowSize = CGSize(width: 800, height: 360)
+    /// The transparent window is a bit larger than the biggest shape (room for the shadow and cards).
+    static var windowSize: CGSize {
+        let expanded = expandedSize
+        return CGSize(width: max(800, expanded.width + 120), height: max(360, expanded.height + 100))
+    }
     static let wingWidth: CGFloat = 76
 
     /// Size of the black notch shape right now.
