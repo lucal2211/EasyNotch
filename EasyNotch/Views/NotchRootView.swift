@@ -610,36 +610,42 @@ struct ResizeGrip: View {
     @EnvironmentObject var viewModel: NotchViewModel
     @EnvironmentObject var settings: AppSettings
     @State private var startSize: CGSize?
+    @State private var startMouse: NSPoint?
     @State private var isHovering = false
 
     var body: some View {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 9, weight: .bold))
             .foregroundStyle(.white.opacity(isHovering || viewModel.isResizing ? 0.8 : 0.25))
-            .frame(width: 22, height: 22)
+            .frame(width: 18, height: 18)
             .contentShape(Rectangle())
-            .padding(.trailing, 12)
-            .padding(.bottom, 8)
+            .padding(.trailing, 4)
+            .padding(.bottom, 3)
             .onHover { hovering in
                 isHovering = hovering
                 if hovering { NSCursor.frameResize(position: .bottomRight, directions: .all).push() } else { NSCursor.pop() }
             }
             .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { drag in
+                // The gesture's own coordinates belong to the window, which is re-centred while the
+                // panel grows; the pointer's position on screen is the only stable reference.
+                DragGesture(minimumDistance: 1)
+                    .onChanged { _ in
+                        let mouse = NSEvent.mouseLocation
                         if startSize == nil {
                             startSize = NotchViewModel.expandedSize
+                            startMouse = mouse
                             viewModel.isResizing = true
                         }
-                        guard let start = startSize else { return }
-                        let size = PanelSize.clamp(CGSize(width: start.width + 2 * drag.translation.width,
-                                                          height: start.height + drag.translation.height))
+                        guard let start = startSize, let origin = startMouse else { return }
+                        let size = PanelSize.clamp(CGSize(width: start.width + 2 * (mouse.x - origin.x),
+                                                          height: start.height + (origin.y - mouse.y)))
                         if settings.panelSize != .custom { settings.panelSize = .custom }
                         if settings.customPanelWidth != size.width { settings.customPanelWidth = size.width }
                         if settings.customPanelHeight != size.height { settings.customPanelHeight = size.height }
                     }
                     .onEnded { _ in
                         startSize = nil
+                        startMouse = nil
                         viewModel.isResizing = false
                     }
             )

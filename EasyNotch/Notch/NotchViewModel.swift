@@ -105,11 +105,10 @@ final class NotchViewModel: ObservableObject {
     @Published var isResizing = false
 
     static var expandedSize: CGSize { AppSettings.shared.panelSize.size }
-    /// The transparent window is a bit larger than the biggest shape (room for the shadow and cards).
-    static var windowSize: CGSize {
-        let expanded = expandedSize
-        return CGSize(width: max(800, expanded.width + 120), height: max(360, expanded.height + 100))
-    }
+    /// The transparent window fits the largest possible panel plus room for the shadow, so it never
+    /// has to move while the user resizes the panel. Clicks outside the shape pass through anyway.
+    static let windowSize = CGSize(width: PanelSize.widthRange.upperBound + 120,
+                                   height: PanelSize.heightRange.upperBound + 100)
     static let wingWidth: CGFloat = 76
 
     /// Size of the black notch shape right now.

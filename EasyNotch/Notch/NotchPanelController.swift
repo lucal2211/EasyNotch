@@ -49,14 +49,6 @@ final class NotchPanelController {
         reposition()
         panel.orderFrontRegardless()
 
-        // A new panel size needs a bigger or smaller window
-        sizeObserver = Publishers.CombineLatest3(AppSettings.shared.$panelSize,
-                                                 AppSettings.shared.$customPanelWidth,
-                                                 AppSettings.shared.$customPanelHeight)
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.reposition() } }
-
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.reposition()
@@ -88,7 +80,6 @@ final class NotchPanelController {
     }
 
     private var screen: NSScreen? { NSScreen.notchScreen }
-    private var sizeObserver: AnyCancellable?
     private var placedOn: NSScreen?
 
     func reposition() {
