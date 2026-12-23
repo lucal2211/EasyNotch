@@ -142,11 +142,11 @@ struct MediaPlayerView: View {
     var body: some View {
         Group {
             if let track = nowPlaying.track {
-                // Everything in the card grows with the space it gets (custom panel sizes),
-                // measured against the card in the standard panel (never smaller than that).
+                // The cover grows with the card in custom panel sizes (100 pt in the standard size);
+                // text and controls keep their size.
                 GeometryReader { proxy in
-                    let k = min(max(min(proxy.size.height / 190, proxy.size.width / 330), 1), 2.2)
-                    player(track, k: k)
+                    let cover = min(max(100, 100 + (proxy.size.height - 200) * 0.9), proxy.size.height - 24, proxy.size.width * 0.4, 320)
+                    player(track, k: 1, cover: cover)
                 }
             } else {
                 VStack(spacing: 8) {
@@ -167,16 +167,16 @@ struct MediaPlayerView: View {
     }
 
     /// Like the Now Playing module in Control Center: the card takes its colours from the cover.
-    private func player(_ track: NowPlayingService.Track, k: CGFloat) -> some View {
+    private func player(_ track: NowPlayingService.Track, k: CGFloat, cover: CGFloat) -> some View {
         let accent = track.accent.map { Color(nsColor: $0) } ?? .white
         let shape = RoundedRectangle(cornerRadius: 18 * min(k, 1.5), style: .continuous)
 
-        return HStack(spacing: 14 * k) {
+        return HStack(spacing: 14 + (cover - 100) * 0.1) {
             Button { nowPlaying.openPlayer() } label: {
                 artwork(track)
-                    .frame(width: 100 * k, height: 100 * k)
-                    .clipShape(RoundedRectangle(cornerRadius: 12 * k, style: .continuous))
-                    .shadow(color: accent.opacity(0.55), radius: (track.isPlaying ? 14 : 6) * k, y: 4 * k)
+                    .frame(width: cover, height: cover)
+                    .clipShape(RoundedRectangle(cornerRadius: 12 * cover / 100, style: .continuous))
+                    .shadow(color: accent.opacity(0.55), radius: (track.isPlaying ? 14 : 6) * cover / 100, y: 4)
                     .scaleEffect(track.isPlaying ? 1 : 0.9)
                     .animation(.spring(response: 0.4, dampingFraction: 0.7), value: track.isPlaying)
             }
