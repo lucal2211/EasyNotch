@@ -25,8 +25,8 @@ struct NotchRootView: View {
                 .clipShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius))
 
             if viewModel.isExpanded && settings.showResizeGrip {
-                ResizeGrip()
-                    .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
+                ResizeGrip(sideInset: topRadius, cornerRadius: bottomRadius)
+                    .frame(width: size.width, height: size.height)
             }
 
             if viewModel.isExpanded && viewModel.isDropTargeted && settings.shelfEnabled {
@@ -604,24 +604,32 @@ struct CameraAlertCard: View {
     }
 }
 
-/// Corner handle of the open notch: drag it to change the panel's size (switches to Custom).
-/// The panel stays centred under the notch, so the width grows on both sides.
+/// Corner handle of the open notch, drawn like the one in Stage Manager on the iPad: a short arc
+/// that follows the rounded corner just inside the edge. Drag it to change the panel's size
+/// (switches to Custom). The panel stays centred under the notch, so the width grows on both sides.
 struct ResizeGrip: View {
+    /// The notch shape's flared top pushes its sides in by this much.
+    let sideInset: CGFloat
+    let cornerRadius: CGFloat
     @EnvironmentObject var viewModel: NotchViewModel
     @EnvironmentObject var settings: AppSettings
     @State private var startSize: CGSize?
     @State private var startMouse: NSPoint?
     @State private var isHovering = false
 
+    /// Distance of the arc from the panel's edge.
+    private let inset: CGFloat = 7
+
     var body: some View {
-        Image(systemName: "arrow.up.left.and.arrow.down.right")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.white.opacity(isHovering || viewModel.isResizing ? 0.8 : 0.25))
-            .frame(width: 18, height: 18)
-            .contentShape(Rectangle())
-            .padding(.trailing, 4)
-            .padding(.bottom, 3)
+        let active = isHovering || viewModel.isResizing
+        CornerArc(sideInset: sideInset, cornerRadius: cornerRadius, inset: inset)
+            .trim(from: 0.18, to: 0.82)
+            .stroke(Color.white.opacity(active ? 0.85 : 0.4),
+                    style: StrokeStyle(lineWidth: active ? 5 : 4, lineCap: .round))
+            .contentShape(CornerHitArea(sideInset: sideInset, size: 46))
+            .animation(.easeOut(duration: 0.12), value: active)
             .onHover { hovering in
+                guard hovering != isHovering else { return }
                 isHovering = hovering
                 if hovering { NSCursor.frameResize(position: .bottomRight, directions: .all).push() } else { NSCursor.pop() }
             }
@@ -653,5 +661,31 @@ struct ResizeGrip: View {
             .onTapGesture(count: 2) {
                 settings.panelSize = .standard
             }
+    }
+}
+
+/// The bottom-right corner of the notch shape, moved inwards by `inset` (same curve as NotchShape).
+private struct CornerArc: Shape {
+    let sideInset: CGFloat
+    let cornerRadius: CGFloat
+    let inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let corner = CGPoint(x: rect.maxX - sideInset - inset, y: rect.maxY - inset)
+        let radius = max(6, cornerRadius - inset)
+        var path = Path()
+        path.move(to: CGPoint(x: corner.x, y: corner.y - radius))
+        path.addQuadCurve(to: CGPoint(x: corner.x - radius, y: corner.y), control: corner)
+        return path
+    }
+}
+
+/// Clickable square in the bottom-right corner of the panel's body.
+private struct CornerHitArea: Shape {
+    let sideInset: CGFloat
+    let size: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.maxX - sideInset - size, y: rect.maxY - size, width: size, height: size))
     }
 }
