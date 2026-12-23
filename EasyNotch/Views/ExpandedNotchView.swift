@@ -142,7 +142,12 @@ struct MediaPlayerView: View {
     var body: some View {
         Group {
             if let track = nowPlaying.track {
-                player(track)
+                // Everything in the card grows with the space it gets (custom panel sizes),
+                // measured against the card in the standard panel (never smaller than that).
+                GeometryReader { proxy in
+                    let k = min(max(min(proxy.size.height / 190, proxy.size.width / 330), 1), 2.2)
+                    player(track, k: k)
+                }
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: nowPlaying.isAvailable ? "music.note" : "exclamationmark.triangle")
@@ -162,36 +167,36 @@ struct MediaPlayerView: View {
     }
 
     /// Like the Now Playing module in Control Center: the card takes its colours from the cover.
-    private func player(_ track: NowPlayingService.Track) -> some View {
+    private func player(_ track: NowPlayingService.Track, k: CGFloat) -> some View {
         let accent = track.accent.map { Color(nsColor: $0) } ?? .white
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18 * min(k, 1.5), style: .continuous)
 
-        return HStack(spacing: 14) {
+        return HStack(spacing: 14 * k) {
             Button { nowPlaying.openPlayer() } label: {
                 artwork(track)
-                    .frame(width: 100, height: 100)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: accent.opacity(0.55), radius: track.isPlaying ? 14 : 6, y: 4)
+                    .frame(width: 100 * k, height: 100 * k)
+                    .clipShape(RoundedRectangle(cornerRadius: 12 * k, style: .continuous))
+                    .shadow(color: accent.opacity(0.55), radius: (track.isPlaying ? 14 : 6) * k, y: 4 * k)
                     .scaleEffect(track.isPlaying ? 1 : 0.9)
                     .animation(.spring(response: 0.4, dampingFraction: 0.7), value: track.isPlaying)
             }
             .buttonStyle(.plain)
             .help(L("Open player"))
 
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 8 * k) {
+                VStack(alignment: .leading, spacing: 1 * k) {
                     Text(track.title)
-                        .font(.headline)
+                        .font(.system(size: 13 * k, weight: .semibold))
                         .lineLimit(1)
                     Text(track.artist.isEmpty ? track.album : track.artist)
-                        .font(.subheadline)
+                        .font(.system(size: 11 * k))
                         .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
                     if settings.lyricsEnabled && !lyrics.lines.isEmpty {
                         TimelineView(.periodic(from: .now, by: 0.5)) { context in
                             let line = lyrics.line(at: track.position(at: context.date)) ?? "♪"
                             Text(line)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11 * k, weight: .medium))
                                 .foregroundStyle(accent.opacity(0.95))
                                 .lineLimit(1)
                                 .id(line)
@@ -204,36 +209,37 @@ struct MediaPlayerView: View {
                 if let duration = track.duration, duration > 0 {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let position = track.position(at: context.date)
-                        VStack(spacing: 3) {
+                        VStack(spacing: 3 * k) {
                             LevelBar(value: position / duration, tint: accent)
+                                .scaleEffect(y: min(k, 1.6), anchor: .center)
                             HStack {
                                 Text(format(position))
                                 Spacer()
                                 Text("-" + format(max(0, duration - position)))
                             }
-                            .font(.caption2.monospacedDigit())
+                            .font(.system(size: 10 * k).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.55))
                         }
                     }
                 }
 
-                HStack(spacing: 14) {
-                    modeButton("shuffle", active: track.isShuffling, accent: accent) { nowPlaying.toggleShuffle() }
+                HStack(spacing: 14 * k) {
+                    modeButton("shuffle", active: track.isShuffling, accent: accent, k: k) { nowPlaying.toggleShuffle() }
                         .opacity(track.shuffleMode == nil ? 0.35 : 1)
-                    controlButton("backward.fill", size: 15) { nowPlaying.send(.previousTrack) }
-                    controlButton(track.isPlaying ? "pause.fill" : "play.fill", size: 22) {
+                    controlButton("backward.fill", size: 15 * k) { nowPlaying.send(.previousTrack) }
+                    controlButton(track.isPlaying ? "pause.fill" : "play.fill", size: 22 * k) {
                         nowPlaying.send(.togglePlayPause)
                     }
-                    controlButton("forward.fill", size: 15) { nowPlaying.send(.nextTrack) }
+                    controlButton("forward.fill", size: 15 * k) { nowPlaying.send(.nextTrack) }
                     modeButton(track.repeatMode == 2 ? "repeat.1" : "repeat",
-                               active: (track.repeatMode ?? 1) > 1, accent: accent) { nowPlaying.cycleRepeat() }
+                               active: (track.repeatMode ?? 1) > 1, accent: accent, k: k) { nowPlaying.cycleRepeat() }
                         .opacity(track.repeatMode == nil ? 0.35 : 1)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(12)
+        .padding(12 * k)
         .background {
             // Blurred cover behind the card, like Control Center and the lock screen
             ZStack {
@@ -273,12 +279,13 @@ struct MediaPlayerView: View {
         }
     }
 
-    private func modeButton(_ symbol: String, active: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+    private func modeButton(_ symbol: String, active: Bool, accent: Color, k: CGFloat,
+                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 11 * k, weight: .bold))
                 .foregroundStyle(active ? accent : .white.opacity(0.5))
-                .frame(width: 24, height: 24)
+                .frame(width: 24 * k, height: 24 * k)
                 .background(Circle().fill(active ? accent.opacity(0.2) : .clear))
                 .contentShape(Rectangle())
         }
