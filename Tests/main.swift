@@ -39,7 +39,9 @@ check(!SecretDetector.looksLikeSecret("/Users/luca/Documents/Maschinenbau/Uebung
 
 let calendar = Calendar.current
 do {
-    let entry = QuickEntryParser.parse("Fr 14:00 Lerngruppe")
+    // German weekday abbreviations are only expanded on German systems (GitHub's runners are English)
+    let isGerman = Locale.current.language.languageCode?.identifier == "de"
+    let entry = QuickEntryParser.parse(isGerman ? "Fr 14:00 Lerngruppe" : "Fri 14:00 Lerngruppe")
     check(entry.title == "Lerngruppe", "title without date: \(entry.title)")
     check(entry.hasTime, "has a time")
     if let date = entry.date {
